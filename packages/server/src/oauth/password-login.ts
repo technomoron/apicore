@@ -5,6 +5,7 @@ import type { OAuthAuthorizationContext } from './authorization-server.js';
 import type { AuthIdentifier } from '../auth-api/types.js';
 
 interface PendingLogin {
+	userId?: AuthIdentifier;
 	url: string;
 	expires: number;
 	csrf: string;
@@ -16,6 +17,10 @@ interface PendingLogin {
 
 export interface OAuthPasswordLoginOptions {
 	issuer: string;
+	/** Application name displayed above the login form. */
+	applicationName?: string;
+	/** Whether this authenticated user needs a second-factor challenge. */
+	requiresSecondFactor?: (user: unknown) => Promise<boolean> | boolean;
 	/** Enforce user/client/resource policy before completing consent. */
 	allow: (
 		userId: AuthIdentifier,
@@ -59,33 +64,41 @@ export class OAuthPasswordLogin {
 			for (const [key, value] of map) if (value.expires <= Date.now()) map.delete(key);
 		}
 	}
+	// Render the credential or authenticator step without exposing stored credentials.
 	private page(id: string, pending: PendingLogin, error = ''): string {
-		return (
-			'<!doctype html><html><head><meta charset="utf-8"><title>Authorize access</title></head><body>' +
-			'<h1>Authorize access</h1><p>Client: ' +
-			escape(pending.clientId) +
-			'</p><p>Permissions: ' +
-			escape(pending.scopes.join(', ')) +
-			'</p><p>Resources: ' +
-			escape(pending.resources.join(', ')) +
-			'</p>' +
-			(error ? '<p role="alert">' + escape(error) + '</p>' : '') +
-			'<form method="post" action="' +
-			escape(this.path + '/login') +
-			'">' +
-			'<input type="hidden" name="request" value="' +
-			id +
-			'"><input type="hidden" name="csrf" value="' +
-			pending.csrf +
-			'">' +
-			'<label>Username <input name="login" autocomplete="username" required maxlength="200"></label>' +
-			'<label>Password <input type="password" name="password" autocomplete="current-password" required maxlength="1024"></label>' +
-			(this.options.verifySecondFactor
-				? '<label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label>'
-				: '') +
-			'<button type="submit">Sign in and allow access</button></form></body></html>'
-		);
+		const factor = pending.userId !== undefined;
+		const name = escape(this.options.applicationName ?? 'Account');
+		return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>${factor ? 'Verify your identity' : 'Sign in'} · ${name}</title>
+<style>
+:root{color-scheme:light dark;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#19242c;background:#f3f5f6}
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;padding:32px 20px}
+main{width:100%;max-width:400px}.brand{font-size:17px;font-weight:700;letter-spacing:-.4px;margin:0 0 32px;display:flex;align-items:center;gap:10px}
+.mark{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:#244e45;color:white;font-size:18px}
+section{background:#fff;border:1px solid #dce2e4;border-radius:18px;padding:32px;box-shadow:0 8px 32px #19242c06}
+h1{font-size:26px;letter-spacing:-.8px;line-height:1.2;margin:0 0 10px}p{color:#5d6a72;font-size:14px;line-height:1.6;margin:0 0 26px}
+form{display:grid;gap:20px}label{display:grid;gap:8px;font-size:14px;font-weight:600}input{width:100%;min-height:46px;border:1px solid #bdc8cc;border-radius:8px;padding:10px 12px;font:inherit;color:inherit;background:#fff}
+input:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #549c89;outline-offset:3px}button{min-height:46px;border:0;border-radius:8px;padding:12px 16px;background:#244e45;color:#fff;font:inherit;font-weight:600;cursor:pointer}button:hover{background:#193c34}
+.error{background:#fff1f0;border:1px solid #e8b9b4;border-radius:8px;padding:12px;color:#962c25;margin-bottom:20px}
+details{margin-top:24px;color:#5d6a72;font-size:12px;line-height:1.6;overflow-wrap:anywhere}summary{cursor:pointer}dl{margin-bottom:0}dt{font-weight:600;margin-top:10px}dd{margin:2px 0 0}
+@media(max-width:420px){body{padding:24px 16px}section{padding:24px}.brand{margin-bottom:24px}}
+@media(prefers-color-scheme:dark){:root{color:#e6edee;background:#11191c}section{background:#192327;border-color:#344246}p,details{color:#a4b4ba}input{background:#11191c;border-color:#526367}button,.mark{background:#89cbb7;color:#10251e}button:hover{background:#a4ddcb}.error{background:#391f20;border-color:#704043;color:#ffb6ad}}
+</style></head><body><main><div class="brand"><span class="mark" aria-hidden="true">${name.charAt(0)}</span>${name}</div>
+<section aria-labelledby="title"><h1 id="title">${factor ? 'Verify your identity' : 'Sign in'}</h1>
+<p>${factor ? 'Enter the code from your authenticator app.' : 'Use your username and password to continue.'}</p>
+${error ? '<p class="error" role="alert">' + escape(error) + '</p>' : ''}
+<form method="post" action="${escape(this.path + '/login')}">
+<input type="hidden" name="request" value="${id}"><input type="hidden" name="csrf" value="${pending.csrf}">
+${
+	factor
+		? '<label>Authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="8" autofocus></label>'
+		: '<label>Username<input name="login" autocomplete="username" required maxlength="200" autofocus autocapitalize="none" spellcheck="false"></label><label>Password<input type="password" name="password" autocomplete="current-password" required maxlength="1024"></label>'
+}
+<button type="submit">${factor ? 'Verify and allow access' : 'Continue'}</button></form></section>
+<details><summary>Requested access</summary><dl><dt>Application</dt><dd>${escape(pending.clientId)}</dd><dt>Permissions</dt><dd>${escape(pending.scopes.join(', '))}</dd><dt>Resources</dt><dd>${escape(pending.resources.join(', '))}</dd></dl></details>
+</main></body></html>`;
 	}
+
 	/** Supply this callback as OAuthAuthorizationServerOptions.authorize. */
 	public readonly authorize = async (
 		context: OAuthAuthorizationContext
@@ -137,7 +150,10 @@ export class OAuthPasswordLogin {
 		reply
 			.header('Cache-Control', 'no-store')
 			.header('Referrer-Policy', 'no-referrer')
-			.header('Content-Security-Policy', "default-src 'none'; form-action 'self'; frame-ancestors 'none'")
+			.header(
+				'Content-Security-Policy',
+				"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+			)
 			.type('text/html')
 			.send(this.page(id, pending));
 	};
@@ -155,7 +171,7 @@ export class OAuthPasswordLogin {
 					.header('Referrer-Policy', 'no-referrer')
 					.header(
 						'Content-Security-Policy',
-						"default-src 'none'; form-action 'self'; frame-ancestors 'none'"
+						"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 					);
 				const origin = request.headers.origin;
 				if (origin && origin !== new URL(this.options.issuer).origin)
@@ -182,26 +198,43 @@ export class OAuthPasswordLogin {
 					this.pending.delete(id);
 					return reply.code(429).send('Start authorization again');
 				}
-				const login = body.get('login') ?? '';
-				const password = body.get('password') ?? '';
-				if (login.length > 200 || password.length > 1024) return reply.code(400).send('Invalid credentials');
-				const user = await this.server.getUser(login);
-				// A fixed bcrypt hash keeps unknown-user checks on the normal verification path.
-				const hash = user
-					? this.server.getUserPasswordHash(user)
-					: '$2b$12$bklvrVeo9p8HMz2ubRyno.2eTMD7CGgI/mPP1Ruj8TyH4YabyR6MK';
-				const passwordValid = await this.server.verifyPassword(password, hash);
-				const factorValid =
-					user &&
-					passwordValid &&
-					(!this.options.verifySecondFactor ||
-						(await this.options.verifySecondFactor(user, body.get('code') ?? '')));
-				if (!user || !passwordValid || !factorValid)
-					return reply
-						.code(401)
-						.type('text/html')
-						.send(this.page(id, pending, 'Invalid credentials'));
-				const userId = this.server.getUserId(user);
+				let userId = pending.userId;
+				if (userId === undefined) {
+					const login = body.get('login') ?? '';
+					const password = body.get('password') ?? '';
+					if (login.length > 200 || password.length > 1024)
+						return reply.code(400).send('Invalid credentials');
+					const user = await this.server.getUser(login);
+					// Keep unknown-user checks on the normal password verification path.
+					const hash = user
+						? this.server.getUserPasswordHash(user)
+						: '$2b$12$bklvrVeo9p8HMz2ubRyno.2eTMD7CGgI/mPP1Ruj8TyH4YabyR6MK';
+					const valid = await this.server.verifyPassword(password, hash);
+					if (!user || !valid)
+						return reply
+							.code(401)
+							.type('text/html')
+							.send(this.page(id, pending, 'Incorrect username or password.'));
+					userId = this.server.getUserId(user);
+					if (
+						this.options.verifySecondFactor &&
+						(!this.options.requiresSecondFactor || (await this.options.requiresSecondFactor(user)))
+					) {
+						pending.userId = userId;
+						pending.csrf = nonce();
+						return reply.type('text/html').send(this.page(id, pending));
+					}
+				} else {
+					const user = await this.server.getUser(userId);
+					const code = body.get('code') ?? '';
+					if (!user || code.length > 8 || !(await this.options.verifySecondFactor?.(user, code))) {
+						return reply
+							.code(401)
+							.type('text/html')
+							.send(this.page(id, pending, 'Invalid authenticator code. Try again.'));
+					}
+				}
+
 				if (!(await this.options.allow(userId, pending.clientId, pending.scopes, pending.resources))) {
 					this.pending.delete(id);
 					return reply.code(403).send('Requested access is not permitted');

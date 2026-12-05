@@ -79,10 +79,12 @@ describe('OAuth login and persistent sessions', () => {
 				});
 			const form = await api.fastify.inject({ url });
 			expect(form.statusCode).toBe(200);
-			expect(form.body).toContain('Sign in and allow access');
+			expect(form.body).toContain('Username');
+			expect(form.body).not.toContain('name="code"');
+			expect(form.body).toContain('name="viewport"');
 			const cookie = (form.headers['set-cookie'] as string).split(';')[0];
 			const request = /name="request" value="([^"]+)"/.exec(form.body)![1];
-			const csrf = /name="csrf" value="([^"]+)"/.exec(form.body)![1];
+			let csrf = /name="csrf" value="([^"]+)"/.exec(form.body)![1];
 			const submit = (changes = {}) =>
 				api.fastify.inject({
 					method: 'POST',
@@ -103,8 +105,16 @@ describe('OAuth login and persistent sessions', () => {
 				});
 			expect((await submit({ csrf: 'wrong' })).statusCode).toBe(403);
 			expect((await submit({ password: 'wrong' })).statusCode).toBe(401);
-			expect((await submit({ code: 'wrong' })).statusCode).toBe(401);
-			const accepted = await submit();
+			const challenge = await submit();
+			expect(challenge.statusCode).toBe(200);
+			expect(challenge.body).toContain('name="code"');
+			expect(challenge.body).not.toContain('name="password"');
+			expect(challenge.body).not.toContain('name="login"');
+			expect(challenge.headers['set-cookie']).toBeUndefined();
+			expect((await submit()).statusCode).toBe(403);
+			csrf = /name="csrf" value="([^"]+)"/.exec(challenge.body)![1];
+			expect((await submit({ code: 'wrong', login: '', password: '' })).statusCode).toBe(401);
+			const accepted = await submit({ login: '', password: '' });
 			expect(accepted.statusCode).toBe(302);
 			const cookies = accepted.headers['set-cookie'] as string[];
 			const approval = cookies.find((value) => value.includes('_approved='))!.split(';')[0];
