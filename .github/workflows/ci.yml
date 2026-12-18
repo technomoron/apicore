@@ -69,3 +69,6 @@ jobs:
 
       - name: Test
         run: pnpm -r test
+
+      - name: Test packed server and MCP consumers
+        run: bash scripts/test-mcp-packages.sh

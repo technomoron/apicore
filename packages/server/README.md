@@ -2,6 +2,8 @@
 
 Fastify API framework with typed modules, JSON response envelopes, JWT and API-key authentication, OAuth, passkeys, multipart uploads, and resumable TUS uploads.
 
+For Streamable HTTP MCP routes, install [@technomoron/apicore-mcp](https://github.com/technomoron/apicore/tree/main/packages/mcp) alongside Server. Ordinary HTTP services can use Server without the MCP SDK.
+
 ## Install
 
 ```bash

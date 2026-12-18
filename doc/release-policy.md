@@ -9,6 +9,7 @@ root release helpers are:
 Both commands dispatch to the package-level scripts in:
 
 - `packages/server`
+- `packages/mcp`
 - `packages/client`
 
 `pnpm run release` only creates local package tags. It does not publish to npm.
@@ -18,6 +19,7 @@ automation publishes only from package-specific tag pushes whose target commit
 is already reachable from `origin/main`:
 
 - `server-v<version>`
+- `mcp-v<version>`
 - `client-v<version>`
 
 Manual workflow dispatch is not part of the release path. npm publish and
@@ -31,7 +33,7 @@ commits already on `origin/main`.
    stage explicit paths instead of `git add -A`.
 3. Update each package version that is being released.
 4. Finalize the matching `CHANGES.md` entry for each released package using the
-   exact heading format `v<version> (YYYY-MM-DD)`.
+   heading format `Version <version> (YYYY-MM-DD)` for server and MCP, or `v<version> (YYYY-MM-DD)` for client.
 5. Commit the release candidate with a terse release-focused message.
 6. Push `main` so local `HEAD` matches `origin/main`.
 7. Run `pnpm run release:check` from the repository root.
@@ -59,7 +61,7 @@ following conditions.
 - Private packages are skipped.
   Note: the root package is private; the root helper only dispatches to the
   releasable workspace packages.
-- Tag `server-v<version>` or `client-v<version>` must not already exist for the
+- Tag `server-v<version>`, `mcp-v<version>` or `client-v<version>` must not already exist for the
   package being released.
   Fix: stop if that package version is already released, or bump the package
   version.
@@ -69,7 +71,7 @@ following conditions.
 - There must be committed changes since the latest matching package tag. The
   first release has no previous tag and uses the initial commit.
   Fix: ensure the release commit contains real changes.
-- `CHANGES.md` must contain `v<version> (YYYY-MM-DD)`.
+- `CHANGES.md` must contain the matching version heading.
   Fix: replace the unreleased heading with the release heading before
   tagging.
 
@@ -80,7 +82,7 @@ run lint, tests, or builds. Those still matter before release because local
 `pnpm run release` only creates tags.
 
 - Recommended preflight from repo root:
-  `pnpm -r lint && pnpm -r test && pnpm -r build`
+  `pnpm -r lint && pnpm -r build && pnpm -r test`
 - The GitHub `Release` workflow rebuilds, packs, and publishes the tagged
   package after the tag push.
 
@@ -91,8 +93,11 @@ Fix any lint, test, type, or build failures before invoking `pnpm run release`.
 Each releasable package has its own git tag namespace:
 
 - `server-v<version>`
+- `mcp-v<version>`
 - `client-v<version>`
 
 Keep the package release scripts and the GitHub workflow aligned to those tag
 prefixes. If the tag format changes, update both together before the next
 publish.
+
+See the [first MCP release checklist](publish-mcp.md) for npm setup, package-specific tagging and Agent Brain verification.

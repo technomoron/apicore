@@ -1,0 +1,66 @@
+{
+	"name": "@technomoron/apicore-mcp",
+	"version": "0.1.0",
+	"description": "Stateless and stateful Streamable HTTP MCP routes for ApiCore",
+	"type": "module",
+	"main": "./dist/cjs/index.js",
+	"module": "./dist/esm/index.js",
+	"types": "./dist/esm/index.d.ts",
+	"exports": {
+		".": {
+			"types": "./dist/esm/index.d.ts",
+			"import": "./dist/esm/index.js",
+			"require": "./dist/cjs/index.js"
+		}
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/technomoron/apicore.git",
+		"directory": "packages/mcp"
+	},
+	"author": "Bjørn Erik Jacobsen",
+	"license": "MIT",
+	"copyright": "Copyright (c) 2025-2026 Bjørn Erik Jacobsen",
+	"bugs": {
+		"url": "https://github.com/technomoron/apicore/issues"
+	},
+	"homepage": "https://github.com/technomoron/apicore/tree/main/packages/mcp#readme",
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"build:cjs": "tsc --project tsconfig/tsconfig.cjs.json && node scripts/prepare-cjs.cjs",
+		"build:esm": "tsc --project tsconfig/tsconfig.esm.json",
+		"build": "run-s build:cjs build:esm test:package",
+		"test": "node --test tests/*.mjs",
+		"test:package": "node scripts/test-package.cjs",
+		"test:integration": "node --test tests/*.mjs",
+		"test:watch": "node --test --watch tests/*.mjs",
+		"prepublishOnly": "run-s lint build test",
+		"lint": "eslint --config ../../eslint.config.mjs --no-error-on-unmatched-pattern --ext .js,.cjs,.mjs,.ts,.mts,.tsx,.vue,.json ./",
+		"lintfix": "eslint --config ../../eslint.config.mjs --fix --no-error-on-unmatched-pattern --ext .js,.cjs,.mjs,.ts,.mts,.tsx,.vue,.json ./",
+		"pretty": "prettier --config ../../.prettierrc --write \"**/*.{js,jsx,cjs,mjs,ts,tsx,mts,vue,json}\"",
+		"format": "run-s lintfix pretty",
+		"cleanbuild": "rimraf dist && run-s format build",
+		"release:check": "bash ./scripts/release-check.sh",
+		"release": "bash ./scripts/release.sh"
+	},
+	"devDependencies": {
+		"@modelcontextprotocol/sdk": "1.32.1",
+		"@technomoron/apicore-server": "workspace:*",
+		"@types/node": "^24.13.3",
+		"typescript": "^7.0.2",
+		"zod": "4.6.7"
+	},
+	"peerDependencies": {
+		"@modelcontextprotocol/sdk": "^1.32.1",
+		"@technomoron/apicore-server": "^1.2.1"
+	},
+	"files": [
+		"dist/",
+		"package.json",
+		"CHANGES.md",
+		"LICENSE",
+		"README.md"
+	]
+}

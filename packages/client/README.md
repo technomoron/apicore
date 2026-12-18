@@ -2,6 +2,8 @@
 
 Typed HTTP client for APIs built with `@technomoron/apicore-server`.
 
+For MCP tools, connect with the Model Context Protocol SDK. The [ApiCore MCP package](https://github.com/technomoron/apicore/tree/main/packages/mcp) provides the server routes. This HTTP client continues to use the regular ApiCore API.
+
 ## Install
 
 ```bash

@@ -1,5 +1,10 @@
 # Changes
 
+v1.0.1 (2026-12-18)
+-------------------
+
+* Clarify which client to use for MCP tools. The HTTP client API is unchanged.
+
 v1.0.0 (2026-08-11)
 -------------------
 * Initial public release of the HTTP client for apicore server APIs.

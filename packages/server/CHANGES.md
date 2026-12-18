@@ -1,5 +1,10 @@
 # Changes
 
+Version 1.2.2 (2026-12-18)
+--------------------------
+
+* Document the optional MCP integration. Server remains independent of the MCP SDK.
+
 Version 1.2.1 (2026-12-05)
 -------------------
 * Let OAuth applications name their sign-in page and request a separate authenticator challenge only for accounts that require it.

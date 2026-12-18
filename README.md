@@ -12,6 +12,7 @@ Fastify API server framework in strict TypeScript, with batteries included.
 | ------------------------------------------------- | --------------------------------------------------------------------------- |
 | [`@technomoron/apicore-server`](packages/server/) | Server framework — Fastify wrapper with auth, JWT, OAuth, passkeys, uploads |
 | [`@technomoron/apicore-client`](packages/client/) | HTTP client — typed client for apicore-server APIs                          |
+| [`@technomoron/apicore-mcp`](packages/mcp/) | Stateless and stateful Streamable HTTP tools with OAuth support |
 
 ## Install
 
@@ -193,7 +194,7 @@ server.start();
 
 ## Docs
 
-Everything lives under [`packages/server/docs/`](packages/server/docs/README.md).
+See [MCP setup](packages/mcp/README.md) and [migration checks](doc/mcp-migration.md). Server documentation lives under [`packages/server/docs/`](packages/server/docs/README.md).
 
 - [Documentation index and module API](packages/server/docs/README.md)
 - [Configuration reference](packages/server/docs/configuration.md)

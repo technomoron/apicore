@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 PACKAGE_DIRS=(
 	"$ROOT/packages/server"
+	"$ROOT/packages/mcp"
 	"$ROOT/packages/client"
 )
 
