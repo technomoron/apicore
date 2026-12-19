@@ -1,5 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
+import { ensureClientInfo } from '../base/client-info.js';
+
 import type { ApiServer } from '../apicore-server.js';
 import type { OAuthAuthorizationContext } from './authorization-server.js';
 import type { AuthIdentifier } from '../auth-api/types.js';
@@ -59,6 +61,11 @@ export class OAuthPasswordLogin {
 		this.path = issuer.pathname.replace(/\/$/, '');
 		this.cookie = 'apicore_oauth_' + createHash('sha256').update(options.issuer).digest('hex').slice(0, 12);
 	}
+	// Use the same proxy policy for pending forms and password attempts.
+	private clientAddress(request: OAuthAuthorizationContext['request']): string {
+		return ensureClientInfo({ req: request }, this.server.config.trustProxy).ip ?? request.ip;
+	}
+
 	private cleanup(): void {
 		for (const map of [this.pending, this.approvals, this.rates]) {
 			for (const [key, value] of map) if (value.expires <= Date.now()) map.delete(key);
@@ -176,7 +183,7 @@ ${
 				const origin = request.headers.origin;
 				if (origin && origin !== new URL(this.options.issuer).origin)
 					return reply.code(403).send('Invalid login origin');
-				const key = request.ip;
+				const key = this.clientAddress(request);
 				const rate = this.rates.get(key) ?? { expires: Date.now() + 300000, count: 0 };
 				rate.count++;
 				this.rates.set(key, rate);

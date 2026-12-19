@@ -128,3 +128,27 @@ describe('OAuth login and persistent sessions', () => {
 		}
 	});
 });
+
+// Check that only trusted hops can separate login attempt counters.
+it.each([1, false])('respects trustProxy=%s for OAuth login limits', async (trustProxy) => {
+	const api = new ApiServer({ authApi: false, trustProxy });
+	new OAuthPasswordLogin(api, { issuer: 'https://auth.example/oauth', allow: () => true }).register();
+	// Simulate a proxy appending the client address after an untrusted prefix.
+	const attempt = (client: string) =>
+		api.fastify.inject({
+			method: 'POST',
+			url: '/oauth/login',
+			remoteAddress: '192.0.2.1',
+			headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-forwarded-for': client },
+			payload: 'request=invalid'
+		});
+	try {
+		for (let i = 1; i <= 20; i++) {
+			expect((await attempt('198.51.100.' + i + ', 203.0.113.1')).statusCode).toBe(403);
+		}
+		expect((await attempt('203.0.113.1')).statusCode).toBe(429);
+		expect((await attempt('203.0.113.2')).statusCode).toBe(trustProxy ? 403 : 429);
+	} finally {
+		await api.fastify.close();
+	}
+});
