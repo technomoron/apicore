@@ -29,7 +29,7 @@ import { ApiModule } from './api-module.js';
 import { nullAuthModule } from './auth-api/module.js';
 import { nullAuthAdapter } from './auth-api/storage.js';
 import { normalizeTokenIdentityQuery, type TokenIdentityQuery } from './auth-api/token-query.js';
-import { buildAuthCookieOptions } from './auth-cookie-options.js';
+import { buildAuthCookieOptions, refreshLifetimeSeconds } from './auth-cookie-options.js';
 import { ensureClientInfo, type ClientInfo } from './base/client-info.js';
 import { redactDebugValue as redactSensitiveDebugValue } from './base/debug.js';
 import { createErrorId, logError } from './base/error-log.js';
@@ -1890,7 +1890,7 @@ export class ApiServer {
 	private setAccessCookie(apiReq: ApiRequest, accessToken: string, sessionCookie: boolean): void {
 		const conf = this.config;
 		const options = this.jwtCookieOptions(apiReq);
-		const accessMaxAge = Math.max(1, conf.accessExpiry) * 1000;
+		const accessMaxAge = Math.max(1, conf.accessExpiry);
 		const accessOptions = sessionCookie ? options : { ...options, maxAge: accessMaxAge };
 		apiReq.res.cookie(conf.accessCookie, accessToken, accessOptions);
 	}
@@ -1903,7 +1903,7 @@ export class ApiServer {
 	): void {
 		const conf = this.config;
 		const options = this.jwtCookieOptions(apiReq);
-		const refreshMaxAge = Math.max(1, ttlSeconds) * 1000;
+		const refreshMaxAge = Math.max(1, ttlSeconds);
 		const refreshOptions = sessionCookie ? options : { ...options, maxAge: refreshMaxAge };
 		apiReq.res.cookie(conf.refreshCookie, refreshToken, refreshOptions);
 	}
@@ -1970,10 +1970,11 @@ export class ApiServer {
 		if (!access.success || !access.token) {
 			return null;
 		}
-		const remainingSeconds =
-			stored.expires instanceof Date
-				? Math.max(1, Math.ceil((stored.expires.getTime() - Date.now()) / 1000))
-				: Math.max(1, conf.refreshExpiry);
+		const remainingSeconds = refreshLifetimeSeconds(
+			conf,
+			stored.sessionCookie ?? false,
+			stored.expires instanceof Date ? Math.ceil((stored.expires.getTime() - Date.now()) / 1000) : undefined
+		);
 		const newRefresh = this.jwtSign(payload, conf.refreshSecret, remainingSeconds);
 		if (!newRefresh.success || !newRefresh.token) {
 			return null;
@@ -2001,6 +2002,9 @@ export class ApiServer {
 		}
 		const refreshedStored: Token = {
 			...stored,
+			expires: new Date(
+				Math.min(stored.expires?.getTime() ?? Infinity, Date.now() + pair.remainingSeconds * 1000)
+			),
 			accessToken: pair.accessToken,
 			refreshToken: pair.refreshToken
 		};

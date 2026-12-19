@@ -231,7 +231,7 @@ describe('Route authentication', () => {
 	});
 
 	it('auto-refreshes expired access tokens when a valid refresh cookie is present', async () => {
-		const server = createServer();
+		const server = createServer({ refreshExpiry: 120 });
 		const expiredAccess = signToken(server, { uid: 'user-1', role: 'any' }, -10);
 		const refresh = server.jwtSign({ uid: 'user-1', role: 'any' }, server.config.refreshSecret, 60 * 60);
 		if (!refresh.success || !refresh.token) {
@@ -258,6 +258,9 @@ describe('Route authentication', () => {
 		const setCookie = response.headers['set-cookie'];
 		expect(Array.isArray(setCookie)).toBe(true);
 		expect(setCookie.join('\n')).toContain(`${server.config.accessCookie}=`);
+		expect(setCookie.find((value: string) => value.startsWith(server.config.refreshCookie + '='))).toContain(
+			'Max-Age=120;'
+		);
 		const rotatedRefreshToken = setCookieValue(setCookie, server.config.refreshCookie);
 		expect(rotatedRefreshToken).not.toBeNull();
 

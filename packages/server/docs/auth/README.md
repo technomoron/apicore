@@ -46,7 +46,7 @@ With the default namespace and core base path, these routes start with `/api/aut
 
 ## Token lifetime
 
-`accessExpiry` and `refreshExpiry` are seconds. When `keepSession` is false, the refresh JWT, stored record, and cookie use `sessionRefreshExpiry`. A positive numeric `keepSession` value selects that custom refresh lifetime. Session cookies omit `Max-Age`, but their signed refresh token still expires.
+`accessExpiry` and `refreshExpiry` are seconds. When `keepSession` is false, the refresh JWT, stored record, and cookie use `sessionRefreshExpiry`. A positive numeric `keepSession` requests a lifetime in seconds, capped at `refreshExpiry` on login and rotation. Session cookies omit `Max-Age`, but their signed refresh token still expires.
 
 ## Cookies and browser security
 

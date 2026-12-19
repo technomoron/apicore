@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { isoBase64URL } from '@simplewebauthn/server/helpers';
 
 import { ApiError, type ApiCookieOptions, type ApiRequest, type ApiRoute, type ApiServer } from '../apicore-server.js';
-import { buildAuthCookieOptions } from '../auth-cookie-options.js';
+import { buildAuthCookieOptions, refreshLifetimeSeconds } from '../auth-cookie-options.js';
 import { emptyObjectSchema } from '../base/json-schema.js';
 import { matchesCodeIssuer } from '../oauth/base.js';
 
@@ -540,9 +540,8 @@ export default class AuthModule<UserEntity, PublicUser>
 		const conf = this.server.config;
 		const options = this.cookieOptions(apiReq);
 		const sessionCookie = preferences.sessionCookie ?? false;
-		const accessMaxAge = Math.max(1, conf.accessExpiry) * 1000;
-		const refreshSeconds = Math.max(1, preferences.refreshTtlSeconds ?? conf.refreshExpiry);
-		const refreshMaxAge = refreshSeconds * 1000;
+		const accessMaxAge = Math.max(1, conf.accessExpiry);
+		const refreshMaxAge = refreshLifetimeSeconds(conf, sessionCookie, preferences.refreshTtlSeconds);
 
 		// When sessionCookie is true we omit maxAge so the browser deletes the
 		// cookie on close.  The server-side JWT still has its own expiry, which
@@ -573,6 +572,14 @@ export default class AuthModule<UserEntity, PublicUser>
 			...metadata,
 			sessionId: metadata.sessionId ?? randomUUID()
 		});
+		const meta = this.buildTokenMetadata(enrichedMetadata);
+		const wantsSessionCookie = meta.sessionCookie === true;
+		const refreshSeconds = refreshLifetimeSeconds(conf, wantsSessionCookie, meta.refreshTtlSeconds);
+		if (wantsSessionCookie || meta.refreshTtlSeconds !== undefined) {
+			meta.refreshTtlSeconds = refreshSeconds;
+			enrichedMetadata.refreshTtlSeconds = refreshSeconds;
+		}
+		meta.sessionCookie = wantsSessionCookie;
 		const payload = {
 			...this.buildTokenPayload(user, enrichedMetadata),
 			jti: randomUUID()
@@ -586,24 +593,7 @@ export default class AuthModule<UserEntity, PublicUser>
 			});
 		}
 
-		const meta = this.buildTokenMetadata(enrichedMetadata);
-		const wantsSessionCookie = meta.sessionCookie === true;
-		const customRefreshTtl = typeof meta.refreshTtlSeconds === 'number' ? meta.refreshTtlSeconds : undefined;
-		const sessionRefreshTtl = this.sessionRefreshTtlSeconds();
-		const defaultRefreshTtl = Math.max(1, conf.refreshExpiry);
-		const refreshLifetimeSeconds = wantsSessionCookie
-			? Math.max(1, customRefreshTtl ?? sessionRefreshTtl)
-			: Math.max(1, customRefreshTtl ?? defaultRefreshTtl);
-		const storedRefreshTtlSeconds = wantsSessionCookie
-			? Math.max(1, customRefreshTtl ?? sessionRefreshTtl)
-			: customRefreshTtl;
-		meta.refreshTtlSeconds =
-			typeof storedRefreshTtlSeconds === 'number' && storedRefreshTtlSeconds > 0
-				? storedRefreshTtlSeconds
-				: undefined;
-		meta.sessionCookie = wantsSessionCookie;
-
-		const refresh = this.server.jwtSign(payload, conf.refreshSecret, refreshLifetimeSeconds);
+		const refresh = this.server.jwtSign(payload, conf.refreshSecret, refreshSeconds);
 		if (!refresh.success || !refresh.token) {
 			throw new ApiError({
 				code: 500,
@@ -611,7 +601,7 @@ export default class AuthModule<UserEntity, PublicUser>
 			});
 		}
 
-		const expiresAt = metadata.expires ?? new Date(Date.now() + refreshLifetimeSeconds * 1000);
+		const expiresAt = metadata.expires ?? new Date(Date.now() + refreshSeconds * 1000);
 		const issuedAt = new Date();
 		const lastSeenAt = issuedAt;
 		await this.server.storeToken({
@@ -645,7 +635,7 @@ export default class AuthModule<UserEntity, PublicUser>
 			},
 			{
 				sessionCookie: wantsSessionCookie,
-				refreshTtlSeconds: refreshLifetimeSeconds
+				refreshTtlSeconds: refreshSeconds
 			}
 		);
 

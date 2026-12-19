@@ -362,6 +362,36 @@ describe('AuthModule integration', () => {
 		}
 	});
 
+	// Check the signed lifetime and browser cookie on both issuance and rotation.
+	it('caps numeric and string keepSession values at refreshExpiry', async () => {
+		const local = await createAuthHarness({ refreshExpiry: 3600 });
+		try {
+			const login = await local.agent.post('/api/auth/v1/login').send({
+				login: userInput.login,
+				password: userInput.password,
+				keepSession: 315360000
+			});
+			expect(login.status).toBe(200);
+			const refresh = await local.agent.post('/api/auth/v1/refresh').send({
+				refreshToken: login.body.data.refreshToken,
+				keepSession: '315360000'
+			});
+			expect(refresh.status).toBe(200);
+			for (const response of [login, refresh]) {
+				const claims = local.server.jwtDecode<{ exp: number; iat: number }>(
+					response.body.data.refreshToken
+				).data!;
+				expect(claims.exp - claims.iat).toBe(3600);
+				const cookies = response.headers['set-cookie'] as unknown as string[];
+				expect(cookies.find((cookie) => cookie.startsWith('refresh='))).toMatch(/Max-Age=3600(;|$)/);
+			}
+			const stored = await local.store.tokenStore.get({ refreshToken: refresh.body.data.refreshToken });
+			expect(stored?.refreshTtlSeconds).toBe(3600);
+		} finally {
+			await local.store.close();
+		}
+	});
+
 	it('signs refresh JWTs with the effective session or custom lifetime', async () => {
 		const localHarness = await createAuthHarness({
 			refreshExpiry: 3600,
@@ -628,10 +658,15 @@ describe('AuthModule integration', () => {
 		const impersonation = await request(server.app)
 			.post('/api/auth/v1/impersonations')
 			.set('authorization', `Bearer ${loginResponse.body.data.accessToken as string}`)
-			.send({ login: targetUserInput.login });
+			.send({ login: targetUserInput.login, keepSession: 315360000 });
 
 		expect(impersonation.status).toBe(200);
 		expect(impersonation.body.code).toBe(200);
+		const claims = server.jwtDecode<{ exp: number; iat: number }>(impersonation.body.data.refreshToken).data!;
+		expect(claims.exp - claims.iat).toBe(server.config.refreshExpiry);
+		expect(impersonation.headers['set-cookie'].join('\n')).toContain(
+			'Max-Age=' + server.config.refreshExpiry + ';'
+		);
 		expect(impersonation.body.data.user.login).toBe(targetUserInput.login);
 
 		const refreshed = await request(server.app)

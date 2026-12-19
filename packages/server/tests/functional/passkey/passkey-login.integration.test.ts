@@ -405,6 +405,7 @@ describe('Passkey login via API endpoints', () => {
 		);
 
 		const verifyRes = await harness.agent.post('/api/auth/v1/passkeys/verify').send({
+			keepSession: 315360000,
 			expectedChallenge: data.challenge,
 			response: assertion,
 			login: harness.user.login,
@@ -413,6 +414,11 @@ describe('Passkey login via API endpoints', () => {
 
 		expect(verifyRes.status).toBe(200);
 		expect(verifyRes.body.data?.accessToken).toBeTypeOf('string');
+		const claims = harness.server.jwtDecode<{ exp: number; iat: number }>(verifyRes.body.data.refreshToken).data!;
+		expect(claims.exp - claims.iat).toBe(harness.server.config.refreshExpiry);
+		expect(verifyRes.headers['set-cookie'].join('\n')).toContain(
+			'Max-Age=' + harness.server.config.refreshExpiry + ';'
+		);
 		expect(verifyRes.body.data?.refreshToken).toBeTypeOf('string');
 		expect(verifyRes.body.data?.user?.login).toBe(harness.user.login);
 	});

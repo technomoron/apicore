@@ -1,4 +1,4 @@
-import type { ApiCookieOptions } from './apicore-server.js';
+import type { ApiCookieOptions, ApiServerConf } from './apicore-server.js';
 
 export interface AuthCookieConfig {
 	cookieSecure?: boolean | 'auto';
@@ -92,4 +92,14 @@ export function buildAuthCookieOptions(
 	}
 
 	return options;
+}
+
+// Bound the JWT and cookie lifetime by the policy for this session type.
+export function refreshLifetimeSeconds(
+	config: Pick<ApiServerConf, 'refreshExpiry' | 'sessionRefreshExpiry'>,
+	sessionCookie: boolean,
+	requested?: number
+): number {
+	const limit = Math.max(1, sessionCookie ? config.sessionRefreshExpiry : config.refreshExpiry);
+	return Math.min(limit, Math.max(1, requested ?? limit));
 }
