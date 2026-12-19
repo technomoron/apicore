@@ -1,3 +1,5 @@
+import { canonicalSections, signingBody } from './request-content.js';
+
 const encoder = new TextEncoder();
 
 export type RequestSigningAlgorithm = 'hmac-sha256';
@@ -19,72 +21,20 @@ export abstract class RequestSigner {
 	): Promise<{ input: RequestInfo; body: BodyInit | null | undefined }>;
 }
 
-function compareText(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
-
 function bytesToHex(bytes: Uint8Array): string {
 	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-function stableJson(value: unknown): string {
-	if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? '';
-	if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
-	if (typeof value === 'object') {
-		return `{${Object.entries(value as Record<string, unknown>)
-			.sort(([left], [right]) => compareText(left, right))
-			.map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`)
-			.join(',')}}`;
-	}
-	return JSON.stringify(value) ?? '';
-}
-
-function stableValue(value: unknown): string {
-	return typeof value === 'string' ? value : stableJson(value);
-}
-
-function bodyParameters(body: BodyInit | null | undefined): Array<[string, string]> {
-	if (body === undefined || body === null || body === '') return [];
-	if (body instanceof URLSearchParams) return Array.from(body.entries());
-	if (typeof body !== 'string') {
-		throw new TypeError('Signed requests support string and URLSearchParams bodies');
-	}
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(body) as unknown;
-	} catch {
-		return Array.from(new URLSearchParams(body).entries());
-	}
-	if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-		return [['body', stableValue(parsed)]];
-	}
-	return Object.entries(parsed as Record<string, unknown>).flatMap(([key, value]): Array<[string, string]> =>
-		Array.isArray(value)
-			? value.map((entry): [string, string] => [key, stableValue(entry)])
-			: [[key, stableValue(value)]]
-	);
-}
-
-function canonicalParameters(params: Array<[string, string]>, excludedNames: ReadonlySet<string>): string {
-	params = params.filter(([name]) => !excludedNames.has(name));
-	params.sort(([leftKey, leftValue], [rightKey, rightValue]) => {
-		const keyOrder = compareText(leftKey, rightKey);
-		return keyOrder === 0 ? compareText(leftValue, rightValue) : keyOrder;
-	});
-	const canonical = new URLSearchParams();
-	for (const [key, value] of params) canonical.append(key, value);
-	return canonical.toString();
-}
-
+// Decode the serialized request body before building the signed sections.
 export function canonicalRequestParameters(
 	url: URL,
 	body: BodyInit | null | undefined,
 	excludedNames: ReadonlySet<string> = new Set()
 ): { query: string; body: string } {
-	return {
-		query: canonicalParameters([...url.searchParams.entries()], excludedNames),
-		body: canonicalParameters(bodyParameters(body), excludedNames)
-	};
+	if (body != null && typeof body !== 'string' && !(body instanceof URLSearchParams)) {
+		throw new TypeError('Signed requests support string and URLSearchParams bodies');
+	}
+	return canonicalSections(url, body ?? undefined, excludedNames);
 }
 
 export async function signRequest(
@@ -145,6 +95,7 @@ export async function applyRequestSigning(
 	const timestampName = options.timestamp ?? (location === 'header' ? 'x-apicore-timestamp' : 'timestamp');
 	const timestamp = Math.floor(Date.now() / 1000).toString();
 	const excludedNames = new Set([signatureName, timestampName]);
+	body = signingBody(body, headers, location === 'parameter' && method !== 'GET' && method !== 'DELETE');
 	const signature = await signRequest(options.secret, method, url, timestamp, body, excludedNames);
 	if (location === 'header') {
 		headers.set(timestampName, timestamp);

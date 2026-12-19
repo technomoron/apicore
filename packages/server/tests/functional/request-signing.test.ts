@@ -54,13 +54,39 @@ class SplitSigningModule extends ApiModule<TestServer> {
 }
 
 describe('shared-secret request signing', () => {
-	it('sorts query and POST parameters by name and content', () => {
+	it('sorts query values and JSON object keys while preserving array order', () => {
 		expect(
 			canonicalRequestParameters('/api/example/patchable?z=9&a=3&a=1', {
 				z: '2',
 				a: ['4', '2']
 			})
-		).toEqual({ query: 'a=1&a=3&z=9', body: 'a=2&a=4&z=2' });
+		).toEqual({ query: 'a=1&a=3&z=9', body: 'json:{"a":["4","2"],"z":"2"}' });
+	});
+
+	it('distinguishes JSON from form fields and preserves nested credential names', () => {
+		const excluded = new Set(['sig']);
+		const body = { sig: 'omit', data: { sig: 'keep', a: [null, {}, []] } };
+		expect(canonicalRequestParameters('/', body, excluded).body).toBe('json:{"data":{"a":[null,{},[]],"sig":"keep"}}');
+		expect(canonicalRequestParameters('/', new URLSearchParams('a=3&a=1&sig=omit'), excluded).body).toBe('a=1&a=3');
+		expect(canonicalRequestParameters('/', '{"a":"1"}').body).toBe('json:{"a":"1"}');
+		expect(canonicalRequestParameters('/', 'a=1').body).toBe('a=1');
+	});
+
+	it.each([
+		['array order', { items: [2, 1] }],
+		['scalar type', { items: [1, 2], enabled: 'false' }],
+		['empty array', { items: [1, 2], extra: [] }],
+		['empty object', { items: [1, 2], extra: {} }],
+		['array element type', { items: ['1', 2] }]
+	])('rejects a change to %s', async (_label, changes) => {
+		const server = createServer({ signer: new HmacSigner({ secret }) });
+		const url = '/api/example/patchable';
+		const body = { items: [1, 2], enabled: false };
+		const response = await request(server.app)
+			.patch(url)
+			.set(signedHeaders('PATCH', url, body))
+			.send({ ...body, ...changes });
+		expect(response.status).toBe(401);
 	});
 
 	it('accepts a valid signature regardless of parameter order', async () => {

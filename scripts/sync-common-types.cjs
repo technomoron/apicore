@@ -4,6 +4,13 @@ const { resolve } = require('node:path');
 const root = resolve(__dirname, '..');
 const sharedFiles = [
 	{
+		source: resolve(root, 'packages/common/request-content.ts'),
+		targets: [
+			resolve(root, 'packages/client/src/request-content.ts'),
+			resolve(root, 'packages/server/src/base/request-content.ts')
+		]
+	},
+	{
 		source: resolve(root, 'packages/common/types.ts'),
 		targets: [resolve(root, 'packages/client/src/common.ts'), resolve(root, 'packages/server/src/common.ts')]
 	},

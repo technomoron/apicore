@@ -127,16 +127,18 @@ Shared secrets belong in trusted server-to-server clients, not browser code. Use
 
 `in` defaults to `header` and can be changed to `parameter`. Parameter transport uses the query string for GET and DELETE, and the top-level JSON or URL-encoded body for other methods. Signature and timestamp fields are removed from query and body before validation, hashing, and handlers.
 
-Query and body parameters are separate canonical sections, so moving a value invalidates the signature. Each section sorts by parameter name and then content using UTF-16 code-unit order. Repeated values remain separate. Names and values use `URLSearchParams` encoding, where spaces become `+`. Nested non-string values use JSON with recursively sorted object keys.
+Query strings and URL-encoded forms use separate sections sorted by name and then value in UTF-16 code-unit order. Repeated values remain separate. `URLSearchParams` encodes spaces as `+`.
 
-The exact input is `METHOD\npath\ntimestamp\nqueryParams\nbodyParams`. For example, `POST /items?b=2&a=1` with `{"c":"hello world"}` signs:
+The JSON body section starts with `json:` followed by compact JSON. Sort object keys recursively in UTF-16 code-unit order. Preserve array order, scalar types and empty containers. An absent body leaves the section empty. Update both ends of a signed JSON connection together. Earlier versions signed JSON as form fields.
+
+The input is `METHOD\npath\ntimestamp\nqueryParams\nbody`. For example, `POST /items?b=2&a=1` with `{"c":"hello world"}` signs the following text.
 
 ```text
 POST
 /items
 1723377600
 a=1&b=2
-c=hello+world
+json:{"c":"hello world"}
 ```
 
 An identical request can replay inside `maxAge` (300 seconds by default). Non-idempotent endpoints need their own nonce or idempotency-key storage. Parameter transport exposes GET/DELETE signatures to URL logs, so headers are preferred.

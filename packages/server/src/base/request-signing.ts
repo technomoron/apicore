@@ -1,5 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
+import { canonicalSections, signingBody } from './request-content.js';
+
 export const REQUEST_SIGNATURE_HEADER = 'x-apicore-signature';
 export const REQUEST_TIMESTAMP_HEADER = 'x-apicore-timestamp';
 export type RequestSigningAlgorithm = 'hmac-sha256';
@@ -27,67 +29,14 @@ export interface SignableRequest {
 
 export class RequestSignatureError extends Error {}
 
-function compareText(left: string, right: string): number {
-	return left < right ? -1 : left > right ? 1 : 0;
-}
-
-function stableJson(value: unknown): string {
-	if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? '';
-	if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
-	if (typeof value === 'object') {
-		return `{${Object.entries(value as Record<string, unknown>)
-			.sort(([left], [right]) => compareText(left, right))
-			.map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`)
-			.join(',')}}`;
-	}
-	return JSON.stringify(value) ?? '';
-}
-
-function stableValue(value: unknown): string {
-	return typeof value === 'string' ? value : stableJson(value);
-}
-
-function bodyParameters(body: unknown): Array<[string, string]> {
-	if (body === undefined || body === null || body === '') return [];
-	let parsed: unknown = body;
-	if (Buffer.isBuffer(parsed)) parsed = parsed.toString('utf8');
-	if (typeof parsed === 'string') {
-		const encoded = parsed;
-		try {
-			parsed = JSON.parse(encoded) as unknown;
-		} catch {
-			return Array.from(new URLSearchParams(encoded).entries());
-		}
-	}
-	if (typeof parsed !== 'object' || Array.isArray(parsed)) return [['body', stableValue(parsed)]];
-	return Object.entries(parsed as Record<string, unknown>).flatMap(([key, value]): Array<[string, string]> =>
-		Array.isArray(value)
-			? value.map((entry): [string, string] => [key, stableValue(entry)])
-			: [[key, stableValue(value)]]
-	);
-}
-
-function canonicalParameters(params: Array<[string, string]>, excludedNames: ReadonlySet<string>): string {
-	params = params.filter(([name]) => !excludedNames.has(name));
-	params.sort(([leftKey, leftValue], [rightKey, rightValue]) => {
-		const keyOrder = compareText(leftKey, rightKey);
-		return keyOrder === 0 ? compareText(leftValue, rightValue) : keyOrder;
-	});
-	const canonical = new URLSearchParams();
-	for (const [key, value] of params) canonical.append(key, value);
-	return canonical.toString();
-}
-
+// Accept parsed JSON values and serialized outbound request bodies.
 export function canonicalRequestParameters(
 	url: string,
 	body: unknown,
 	excludedNames: ReadonlySet<string> = new Set()
 ): { query: string; body: string } {
-	const parsedUrl = new URL(url, 'http://localhost');
-	return {
-		query: canonicalParameters([...parsedUrl.searchParams.entries()], excludedNames),
-		body: canonicalParameters(bodyParameters(body), excludedNames)
-	};
+	const value = Buffer.isBuffer(body) ? body.toString('utf8') : body;
+	return canonicalSections(new URL(url, 'http://localhost'), value, excludedNames);
 }
 
 export function requestSigningContent(
@@ -159,7 +108,8 @@ export abstract class RequestSigner {
 		body: BodyInit | null | undefined,
 		headers: Headers
 	): Promise<BodyInit | null | undefined> {
-		const signed = await this.sign(method, `${url.pathname}${url.search}`, body);
+		body = signingBody(body, headers, this.in === 'parameter' && method !== 'GET' && method !== 'DELETE');
+		const signed = await this.sign(method, `${url.pathname}${url.search}`, body ?? undefined);
 		if (this.in === 'header') {
 			headers.set(this.timestamp, signed.timestamp);
 			headers.set(this.signature, signed.signature);
@@ -184,10 +134,28 @@ export abstract class RequestSigner {
 		if (!Number.isSafeInteger(timestampSeconds) || Math.abs(Date.now() / 1000 - timestampSeconds) > this.maxAge) {
 			throw new RequestSignatureError('Request signature has expired');
 		}
-		const expected = await this.sign(request.method, request.url, request.body, credentials.timestamp);
+		const expected = await this.sign(request.method, request.url, this.parsedBody(request), credentials.timestamp);
 		if (!this.signatureMatches(expected.signature, credentials.signature)) {
 			throw new RequestSignatureError('Request signature is invalid');
 		}
+	}
+
+	// Fastify has already decoded JSON strings and form fields at verification time.
+	private parsedBody(request: SignableRequest): unknown {
+		const { body } = request;
+		const type = this.header(request.headers, 'content-type')?.split(';')[0].trim().toLowerCase();
+		if (type === 'application/x-www-form-urlencoded' && body != null) {
+			if (typeof body === 'string' || body instanceof URLSearchParams) return new URLSearchParams(body);
+			const params = new URLSearchParams();
+			for (const [name, value] of Object.entries(body)) {
+				for (const entry of Array.isArray(value) ? value : [value]) params.append(name, String(entry));
+			}
+			return params;
+		}
+		if (typeof body === 'string' && (type === 'application/json' || type?.endsWith('+json'))) {
+			return JSON.stringify(body);
+		}
+		return body;
 	}
 
 	private header(headers: SignableRequest['headers'], name: string): string | null {
