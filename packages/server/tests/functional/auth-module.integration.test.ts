@@ -362,6 +362,53 @@ describe('AuthModule integration', () => {
 		}
 	});
 
+	// Only the backend knows how to interpret a credential or read a user record.
+	it('passes arbitrary login strings to storage separately from session IDs', async () => {
+		class CustomAdapter extends BaseAuthAdapter<{ key: string }> {
+			// Resolve registered credentials with backend-specific rules.
+			public override async getUserByLoginOrEmail(login: string) {
+				if (login === '23') return { key: '23' };
+				if (login === 'org:alice') return { key: '42' };
+				return null;
+			}
+
+			// Resolve the stored key independently.
+			public override async getUserById(id: string | number) {
+				return ['23', '42'].includes(String(id)) ? { key: String(id) } : null;
+			}
+		}
+		const server = new ApiServer().authStorage(new CustomAdapter());
+		expect(await server.getUserByLoginOrEmail('23')).toEqual({ key: '23' });
+		expect(await server.getUserByLoginOrEmail('023')).toBeNull();
+		expect(await server.getUserByLoginOrEmail('org:alice')).toEqual({ key: '42' });
+		expect(await server.getUserById('org:alice')).toBeNull();
+		expect(await server.getUserById('42')).toEqual({ key: '42' });
+	});
+
+	// Keep numeric credentials distinct from the primary ID in a signed session.
+	it('logs in by numeric name and resolves refreshed sessions by ID', async () => {
+		const login = String(harness.userId);
+		await harness.store.userStore.createUser({ ...targetUserInput, login });
+		const byId = await harness.agent.post('/api/auth/v1/login').send({ login, password: userInput.password });
+		expect(byId.status).toBe(400);
+		const numeric = await harness.agent
+			.post('/api/auth/v1/login')
+			.send({ login, password: targetUserInput.password });
+		expect(numeric.status).toBe(200);
+		expect(numeric.body.data.user.login).toBe(login);
+		const original = await harness.agent
+			.post('/api/auth/v1/login')
+			.send({ login: userInput.login, password: userInput.password });
+		const rotated = await harness.agent
+			.post('/api/auth/v1/refresh')
+			.send({ refreshToken: original.body.data.refreshToken });
+		expect(rotated.status).toBe(200);
+		const me = await harness.agent
+			.get('/api/auth/v1/me')
+			.set('authorization', 'Bearer ' + rotated.body.data.accessToken);
+		expect(me.body.data.user.login).toBe(userInput.login);
+	});
+
 	// Check the signed lifetime and browser cookie on both issuance and rotation.
 	it('caps numeric and string keepSession values at refreshExpiry', async () => {
 		const local = await createAuthHarness({ refreshExpiry: 3600 });
@@ -954,9 +1001,14 @@ describe('AuthModule route availability', () => {
 		}
 
 		class UserOnlyStorage extends BaseAuthAdapter<DummyUser, Omit<DummyUser, 'password'>> {
-			public override async getUser(identifier: string): Promise<DummyUser | null> {
-				const id = String(identifier);
-				if (id === 'sally' || id === '1') {
+			// Resolve the registered login.
+			public override async getUserByLoginOrEmail(login: string): Promise<DummyUser | null> {
+				return login === 'sally' ? this.getUserById('1') : null;
+			}
+
+			// Resolve the stored primary key.
+			public override async getUserById(identifier: string | number): Promise<DummyUser | null> {
+				if (String(identifier) === '1') {
 					return { id: '1', login: 'sally', password: 'pw' };
 				}
 				return null;
@@ -1007,9 +1059,14 @@ describe('AuthModule route availability', () => {
 			public oauthStore = {};
 			private readonly clients = new Map<string, { clientId: string; redirectUri: string }>();
 
-			public override async getUser(identifier: string): Promise<DummyUser | null> {
-				const id = String(identifier);
-				if (id === 'sally' || id === '1') {
+			// Resolve the registered login.
+			public override async getUserByLoginOrEmail(login: string): Promise<DummyUser | null> {
+				return login === 'sally' ? this.getUserById('1') : null;
+			}
+
+			// Resolve the stored primary key.
+			public override async getUserById(identifier: string | number): Promise<DummyUser | null> {
+				if (String(identifier) === '1') {
 					return {
 						id: '1',
 						login: 'sally',

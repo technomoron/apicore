@@ -30,7 +30,7 @@ async function populate(store: SqlAuthStore, label: string) {
 
 // Verify the records reached through each of the six default models.
 async function checkRecords(store: SqlAuthStore, label: string) {
-	expect((await store.getUser('shared'))?.email).toBe(`${label}@example.com`);
+	expect((await store.getUserByLoginOrEmail('shared'))?.email).toBe(`${label}@example.com`);
 	expect((await store.getToken({ refreshToken: 'shared' }))?.accessToken).toBe(label);
 	expect((await store.getClient('shared'))?.name).toBe(label);
 	expect((await store.consumeAuthCode('shared', 'shared'))?.scope).toEqual([label]);

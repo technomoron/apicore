@@ -6,7 +6,6 @@ import {
 	UniqueConstraintError,
 	type InferAttributes,
 	type InferCreationAttributes,
-	type WhereOptions,
 	type ModelStatic,
 	type Sequelize
 } from 'sequelize';
@@ -113,24 +112,7 @@ export class SequelizeUserStore<
 				SequelizeUserStore.mapModelToUser(model as unknown as Model<AuthUserAttributes>) as UserAttributes);
 	}
 
-	public override async findUser(identifier: AuthIdentifier | string): Promise<UserAttributes | null> {
-		const where: WhereOptions[] = [];
-		try {
-			where.push({ user_id: this.normalizeUserId(identifier) });
-		} catch {
-			// ignore
-		}
-		if (typeof identifier === 'string') {
-			where.push({ login: identifier });
-			where.push({ email: identifier });
-		}
-		if (where.length === 0) {
-			return null;
-		}
-		const model = await this.Users.findOne({ where: { [Op.or]: where } });
-		return model ? this.toUserRecord(model) : null;
-	}
-
+	// Resolve primary keys independently of credentials.
 	public override async findById(id: AuthIdentifier): Promise<UserAttributes | null> {
 		try {
 			const model = await this.Users.findByPk(this.normalizeUserId(id));

@@ -37,13 +37,13 @@ await describeSequelizeSuite('SqlAuthStore', ({ getSequelize }) => {
 	});
 
 	it('creates users and finds them by multiple identifiers', async () => {
-		const byLogin = await store.getUser(baseUser.login);
+		const byLogin = await store.getUserByLoginOrEmail(baseUser.login);
 		expect(byLogin?.login).toBe(baseUser.login);
 
-		const byEmail = await store.getUser(baseUser.email);
+		const byEmail = await store.getUserByLoginOrEmail(baseUser.email);
 		expect(byEmail?.email).toBe(baseUser.email);
 
-		const byId = await store.getUser(userId);
+		const byId = await store.getUserById(userId);
 		expect(byId?.login).toBe(baseUser.login);
 
 		if (byLogin) {
@@ -112,7 +112,7 @@ await describeSequelizeSuite('SqlAuthStore', ({ getSequelize }) => {
 	});
 
 	it('filters user fields for public exposure', async () => {
-		const user = await store.getUser(baseUser.login);
+		const user = await store.getUserByLoginOrEmail(baseUser.login);
 		expect(user).toBeTruthy();
 		if (!user) {
 			return;

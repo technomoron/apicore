@@ -211,7 +211,7 @@ ${
 					const password = body.get('password') ?? '';
 					if (login.length > 200 || password.length > 1024)
 						return reply.code(400).send('Invalid credentials');
-					const user = await this.server.getUser(login);
+					const user = await this.server.getUserByLoginOrEmail(login);
 					// Keep unknown-user checks on the normal password verification path.
 					const hash = user
 						? this.server.getUserPasswordHash(user)
@@ -232,7 +232,7 @@ ${
 						return reply.type('text/html').send(this.page(id, pending));
 					}
 				} else {
-					const user = await this.server.getUser(userId);
+					const user = await this.server.getUserById(userId);
 					const code = body.get('code') ?? '';
 					if (!user || code.length > 8 || !(await this.options.verifySecondFactor?.(user, code))) {
 						return reply

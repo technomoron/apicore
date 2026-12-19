@@ -4,12 +4,16 @@ import type { PasskeyUserDescriptor } from '../passkey/types.js';
 export type PasskeyUserLookup = { userId?: AuthIdentifier; login?: string };
 
 export function createPasskeyUserResolver<UserAttributes>(params: {
-	findUser: (identifier: AuthIdentifier | string) => Promise<UserAttributes | null>;
+	findById: (id: AuthIdentifier) => Promise<UserAttributes | null>;
+	findByLoginOrEmail: (login: string) => Promise<UserAttributes | null>;
 	mapper?: (user: UserAttributes) => PasskeyUserDescriptor;
 	toDescriptor: (user: UserAttributes) => PasskeyUserDescriptor;
 }): (lookup: PasskeyUserLookup) => Promise<PasskeyUserDescriptor | null> {
 	return async (lookup) => {
-		const found = await params.findUser(lookup.userId ?? lookup.login ?? '');
+		const found =
+			lookup.userId !== undefined
+				? await params.findById(lookup.userId)
+				: await params.findByLoginOrEmail(lookup.login ?? '');
 		if (!found) {
 			return null;
 		}

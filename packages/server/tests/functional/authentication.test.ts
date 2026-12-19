@@ -582,7 +582,13 @@ describe('Route authentication', () => {
 				super();
 			}
 
-			public override async getUser(identifier: string | number): Promise<TestUser | null> {
+			// Resolve the credential by email.
+			public override async getUserByLoginOrEmail(login: string) {
+				return [...this.users.values()].find((user) => user.email === login) ?? null;
+			}
+
+			// Resolve the primary key from a session.
+			public override async getUserById(identifier: string | number): Promise<TestUser | null> {
 				return this.users.get(String(identifier)) ?? null;
 			}
 

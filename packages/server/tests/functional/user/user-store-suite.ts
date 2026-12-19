@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
 
+import { CompositeAuthAdapter } from '../../../src/auth-api/compat-auth-storage.js';
+import { MemoryTokenStore } from '../../../src/token/memory.js';
+
 import type { AuthIdentifier } from '../../../src/auth-api/types.js';
 import type { UserStore } from '../../../src/user/base.js';
 
@@ -11,6 +14,22 @@ interface SuiteContext<UserType> {
 type StoreFactory<UserType> = () => Promise<SuiteContext<UserType>>;
 
 export function runUserStoreSuite<UserType>(label: string, factory: StoreFactory<UserType>): void {
+	// Exercise both lookup paths with the same string in each backend.
+	it(`${label} - separates numeric logins from stored user IDs`, async () => {
+		const { store, cleanup } = await factory();
+		try {
+			const adapter = new CompositeAuthAdapter({ userStore: store, tokenStore: new MemoryTokenStore() });
+			const alice = await store.createUser({ login: 'alice', email: 'alice@example.com' });
+			const login = String(store.getUserId(alice));
+			const bob = await store.createUser({ login, email: 'bob@example.com' });
+			expect(await adapter.getUserById(login)).toEqual(alice);
+			expect(await adapter.getUserByLoginOrEmail(login)).toEqual(bob);
+			expect(await adapter.getUserById('alice')).toBeNull();
+		} finally {
+			await cleanup?.();
+		}
+	});
+
 	it(`${label} - create and lookup users`, async () => {
 		const { store, cleanup } = await factory();
 		try {
@@ -26,11 +45,11 @@ export function runUserStoreSuite<UserType>(label: string, factory: StoreFactory
 			expect(foundById).not.toBeNull();
 			expect(store.getUserId(foundById as UserType)).toEqual(userId);
 
-			const foundByLogin = await store.findUser('alice');
+			const foundByLogin = await store.findByLoginOrEmail('alice');
 			expect(foundByLogin).not.toBeNull();
 			expect(store.getUserId(foundByLogin as UserType)).toEqual(userId);
 
-			const foundByEmail = await store.findUser('alice@example.com');
+			const foundByEmail = await store.findByLoginOrEmail('alice@example.com');
 			expect(foundByEmail).not.toBeNull();
 			expect(store.getUserId(foundByEmail as UserType)).toEqual(userId);
 

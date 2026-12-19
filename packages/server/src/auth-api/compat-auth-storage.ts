@@ -57,8 +57,14 @@ export class CompositeAuthAdapter<UserRow, PublicUser> implements AuthAdapter<Us
 		}
 	}
 
-	public async getUser(identifier: AuthIdentifier): Promise<UserRow | null> {
-		return this.userStore.findUser(identifier);
+	// Resolve stored identities by primary key only.
+	public getUserById(id: AuthIdentifier): Promise<UserRow | null> {
+		return this.userStore.findById(id);
+	}
+
+	// Allow numeric login names without treating them as primary keys.
+	public getUserByLoginOrEmail(login: string): Promise<UserRow | null> {
+		return this.userStore.findByLoginOrEmail(login);
 	}
 
 	public getUserPasswordHash(user: UserRow): string {

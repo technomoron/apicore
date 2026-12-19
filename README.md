@@ -36,7 +36,13 @@ class DemoStorage extends BaseAuthAdapter<DemoUser, Omit<DemoUser, 'password'>> 
 		['1', { id: '1', email: 'demo@example.com', password: 'secret' }]
 	]);
 
-	public override async getUser(uid: unknown) {
+	// Resolve the credential by email.
+	public override async getUserByLoginOrEmail(login: string) {
+		return [...this.users.values()].find((user) => user.email === login) ?? null;
+	}
+
+	// Resolve the primary key from a session.
+	public override async getUserById(uid: unknown) {
 		return this.users.get(String(uid)) ?? null;
 	}
 
@@ -64,7 +70,7 @@ class UserModule extends ApiModule<ApiServer> {
 				auth: { type: 'yes' as const, req: 'any' as const },
 				handler: async ({ server, tokenData }) => {
 					const storage = server.getAuthStorage();
-					const user = tokenData ? await storage.getUser(tokenData.uid) : null;
+					const user = tokenData ? await storage.getUserById(tokenData.uid) : null;
 					if (!user) {
 						throw new ApiError({ code: 404, message: 'User not found' });
 					}

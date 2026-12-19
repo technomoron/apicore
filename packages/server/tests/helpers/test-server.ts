@@ -35,7 +35,13 @@ class TestAuthStorage extends BaseAuthAdapter<TestUser, Omit<TestUser, 'password
 		super();
 	}
 
-	public override async getUser(identifier: AuthIdentifier): Promise<TestUser | null> {
+	// Resolve the credential by email.
+	public override async getUserByLoginOrEmail(login: string) {
+		return [...this.server.users.values()].find((user) => user.email === login) ?? null;
+	}
+
+	// Resolve the primary key from a session.
+	public override async getUserById(identifier: AuthIdentifier): Promise<TestUser | null> {
 		return this.server.users.get(String(identifier)) ?? null;
 	}
 

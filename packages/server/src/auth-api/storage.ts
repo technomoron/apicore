@@ -13,9 +13,15 @@ import type { Token } from '../token/types.js';
 // Handy base you can extend when wiring a real auth adapter. Every method
 // throws by default so unimplemented hooks fail loudly.
 export class BaseAuthAdapter<UserRow = unknown, SafeUser = unknown> implements AuthAdapter<UserRow, SafeUser> {
-	// Override to load a user record by identifier
-	async getUser(identifier: AuthIdentifier): Promise<UserRow | null> {
-		void identifier;
+	// Override to resolve a stored primary key.
+	async getUserById(id: AuthIdentifier): Promise<UserRow | null> {
+		void id;
+		return null;
+	}
+
+	// Override to resolve a login string using the backend's credential rules.
+	async getUserByLoginOrEmail(login: string): Promise<UserRow | null> {
+		void login;
 		return null;
 	}
 

@@ -33,7 +33,8 @@ export function createAuthStoreAdapter<UserAttributes, PublicUserShape, Store ex
 	const passkeyStore = passkeyConfig
 		? options.createPasskeyStore(
 				createPasskeyUserResolver({
-					findUser: (identifier) => options.userStore.findUser(identifier),
+					findById: (id) => options.userStore.findById(id),
+					findByLoginOrEmail: (login) => options.userStore.findByLoginOrEmail(login),
 					mapper: options.passkeyUserMapper,
 					toDescriptor: options.toPasskeyUser
 				})

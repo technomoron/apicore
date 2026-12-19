@@ -135,7 +135,7 @@ async function createHarness(logger: Pick<typeof console, 'error' | 'warn'> = co
 					: null;
 			}
 			if (params.login) {
-				const found = await userStore.findUser(params.login);
+				const found = await userStore.findByLoginOrEmail(params.login);
 				return found
 					? {
 							id: found.user_id,
@@ -189,7 +189,7 @@ async function createHarnessWithConfig(
 					: null;
 			}
 			if (params.login) {
-				const found = await userStore.findUser(params.login);
+				const found = await userStore.findByLoginOrEmail(params.login);
 				return found
 					? {
 							id: found.user_id,

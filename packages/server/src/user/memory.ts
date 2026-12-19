@@ -64,33 +64,7 @@ export class MemoryUserStore<
 			});
 	}
 
-	public override async findUser(identifier: AuthIdentifier | string): Promise<UserAttributes | null> {
-		if (typeof identifier === 'number') {
-			const user = this.usersById.get(identifier);
-			return user ? cloneUser(user) : null;
-		}
-		if (typeof identifier === 'string') {
-			const numeric = /^\d+$/.test(identifier) ? Number(identifier) : null;
-			if (numeric !== null) {
-				const user = this.usersById.get(numeric);
-				if (user) {
-					return cloneUser(user);
-				}
-			}
-			const loginId = this.loginToId.get(identifier);
-			if (loginId !== undefined) {
-				const loginUser = this.usersById.get(loginId);
-				if (loginUser) return cloneUser(loginUser);
-			}
-			const emailId = this.emailToId.get(identifier);
-			if (emailId !== undefined) {
-				const emailUser = this.usersById.get(emailId);
-				if (emailUser) return cloneUser(emailUser);
-			}
-		}
-		return null;
-	}
-
+	// Resolve primary keys independently of credentials.
 	public override async findById(id: AuthIdentifier): Promise<UserAttributes | null> {
 		try {
 			const numeric = normalizeNumericUserId(id);

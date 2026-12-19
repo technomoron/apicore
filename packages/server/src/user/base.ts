@@ -61,8 +61,6 @@ export abstract class UserStore<User, PublicUser> {
 		return { ...input, login, email, password };
 	}
 
-	/** Find a user by id/login/email identifier. */
-	public abstract findUser(identifier: AuthIdentifier | string): Promise<User | null>;
 	/** Find a user by primary id only. */
 	public abstract findById(id: AuthIdentifier): Promise<User | null>;
 	/** Find a user by login or email value. */

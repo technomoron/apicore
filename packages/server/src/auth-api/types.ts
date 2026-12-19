@@ -13,7 +13,8 @@ export type AuthIdentifier = string | number;
 
 /** @internal */
 export interface AuthAdapter<UserRow, SafeUser> {
-	getUser(identifier: AuthIdentifier): Promise<UserRow | null>;
+	getUserById(id: AuthIdentifier): Promise<UserRow | null>;
+	getUserByLoginOrEmail(login: string): Promise<UserRow | null>;
 	getUserPasswordHash(user: UserRow): string;
 	getUserId(user: UserRow): AuthIdentifier;
 	filterUser(user: UserRow): SafeUser;

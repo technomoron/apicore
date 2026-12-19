@@ -60,6 +60,8 @@ Cookie authentication does not provide CSRF tokens; applications must add CSRF p
 
 ## Storage contract
 
+The backend decides which login strings identify a user. Implement `getUserByLoginOrEmail(login)` for credentials and `getUserById(id)` for primary keys. The built-in stores accept numeric usernames only when registered.
+
 An auth adapter owns user lookup, password verification, public-user filtering, and token persistence. `AuthModule` owns route orchestration and token issuance. The server can also use separate `TokenStore` and `ApiKeyStore` implementations.
 
 See [Writing an auth module](writing-an-auth-module.md) for custom auth-provider modules and adapter details.

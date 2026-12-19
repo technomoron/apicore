@@ -1290,8 +1290,14 @@ export class ApiServer {
 		return this.storageAdapter.deletePasskeyCredential(credentialId);
 	}
 
-	public async getUser(identifier: AuthIdentifier): Promise<unknown | null> {
-		return this.storageAdapter.getUser(identifier);
+	// Resolve stored identities by primary key.
+	public getUserById(id: AuthIdentifier): Promise<unknown | null> {
+		return this.storageAdapter.getUserById(id);
+	}
+
+	// Let the backend interpret the supplied login string.
+	public getUserByLoginOrEmail(login: string): Promise<unknown | null> {
+		return this.storageAdapter.getUserByLoginOrEmail(login);
 	}
 
 	public getUserPasswordHash(user: unknown): string {
@@ -1448,7 +1454,7 @@ export class ApiServer {
 		if (!params?.login || !params?.password) {
 			return false;
 		}
-		const user = await this.storageAdapter.getUser(params.login);
+		const user = await this.getUserByLoginOrEmail(params.login);
 		if (!user) {
 			return false;
 		}

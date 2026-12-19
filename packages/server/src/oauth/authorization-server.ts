@@ -330,7 +330,7 @@ export class OAuthAuthorizationServer {
 			if (!decision || !['string', 'number'].includes(typeof decision.userId) || !String(decision.userId)) {
 				throw new Error('Authorization handler did not provide an authenticated user');
 			}
-			if (!(await this.server.getUser(decision.userId))) throw new Error('Authenticated user no longer exists');
+			if (!(await this.server.getUserById(decision.userId))) throw new Error('Authenticated user no longer exists');
 			const record = await this.server.createAuthCode({
 				clientId: client.clientId,
 				userId: decision.userId,
@@ -476,7 +476,7 @@ export class OAuthAuthorizationServer {
 			resources: selectResources(params, claims.aud)
 		};
 		const lifetime = claims.exp - Math.floor(Date.now() / 1000);
-		if (lifetime <= 0 || !(await this.server.getUser(grant.userId))) {
+		if (lifetime <= 0 || !(await this.server.getUserById(grant.userId))) {
 			throw new OAuthProtocolError('invalid_grant', 'Grant is no longer active');
 		}
 		// Every validation precedes consumption. Concurrent replay has one winner.
@@ -487,7 +487,7 @@ export class OAuthAuthorizationServer {
 	}
 
 	private async issue(grant: Grant, refreshLifetime: number): Promise<Record<string, unknown>> {
-		if (!(await this.server.getUser(grant.userId)))
+		if (!(await this.server.getUserById(grant.userId)))
 			throw new OAuthProtocolError('invalid_grant', 'User no longer exists');
 		if (this.options.validateGrant && !(await this.options.validateGrant(grant))) throw new OAuthProtocolError('invalid_grant', 'Grant is no longer permitted');
 		const accessLifetime = Math.min(this.accessExpiry, refreshLifetime);

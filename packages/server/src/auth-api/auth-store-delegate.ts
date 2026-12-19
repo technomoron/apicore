@@ -18,8 +18,14 @@ export abstract class AuthStoreDelegate<UserAttributes, PublicUserShape> impleme
 > {
 	protected adapter!: AuthAdapter<UserAttributes, PublicUserShape>;
 
-	public async getUser(identifier: AuthIdentifier): Promise<UserAttributes | null> {
-		return this.adapter.getUser(identifier);
+	// Resolve stored identities by primary key only.
+	public getUserById(id: AuthIdentifier): Promise<UserAttributes | null> {
+		return this.adapter.getUserById(id);
+	}
+
+	// Allow numeric login names without treating them as primary keys.
+	public getUserByLoginOrEmail(login: string): Promise<UserAttributes | null> {
+		return this.adapter.getUserByLoginOrEmail(login);
 	}
 
 	public getUserPasswordHash(user: UserAttributes): string {

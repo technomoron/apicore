@@ -673,12 +673,13 @@ export default class AuthModule<UserEntity, PublicUser>
 
 	private parseImpersonationRequest(apiReq: ApiRequest): {
 		targetIdentifier: AuthIdentifier;
+		by: 'id' | 'login';
 		metadata: TokenIssueOptions;
 	} {
 		const body = (apiReq.req.body ?? {}) as ImpersonateBody;
 		const targetIdentifier = this.resolveImpersonationIdentifier(body);
 		const metadata = this.buildImpersonationMetadata(body);
-		return { targetIdentifier, metadata };
+		return { targetIdentifier, by: isAuthIdentifier(body.userId) ? 'id' : 'login', metadata };
 	}
 
 	private resolveImpersonationIdentifier(body: ImpersonateBody): AuthIdentifier {
@@ -718,8 +719,16 @@ export default class AuthModule<UserEntity, PublicUser>
 		};
 	}
 
-	private async getUserOrThrow(identifier: AuthIdentifier, errorMessage: string): Promise<UserEntity> {
-		const user = await this.storage.getUser(identifier);
+	// Only explicit login fields may use a login or email lookup.
+	private async getUserOrThrow(
+		identifier: AuthIdentifier,
+		errorMessage: string,
+		by: 'id' | 'login' = 'id'
+	): Promise<UserEntity> {
+		const user =
+			by === 'login'
+				? await this.server.getUserByLoginOrEmail(String(identifier))
+				: await this.server.getUserById(identifier);
 		if (!user) {
 			throw new ApiError({ code: 403, message: errorMessage });
 		}
@@ -727,7 +736,7 @@ export default class AuthModule<UserEntity, PublicUser>
 	}
 
 	private async verifyCredentials(login: string, password: string): Promise<UserEntity | null> {
-		const user = await this.storage.getUser(login);
+		const user = await this.server.getUserByLoginOrEmail(login);
 		const hash = user ? this.storage.getUserPasswordHash(user as UserEntity) : '';
 		const candidateHash = hash || DUMMY_PASSWORD_HASH;
 		const verified = await this.storage.verifyPassword(password, candidateHash);
@@ -804,7 +813,8 @@ export default class AuthModule<UserEntity, PublicUser>
 		if (record.login) {
 			const user = await this.getUserOrThrow(
 				record.login,
-				'Passkey registration is only allowed for the authenticated user'
+				'Passkey registration is only allowed for the authenticated user',
+				'login'
 			);
 			return this.storage.getUserId(user);
 		}
@@ -1129,7 +1139,8 @@ export default class AuthModule<UserEntity, PublicUser>
 			if (requestedIdentifier !== null) {
 				const targetUser = await this.getUserOrThrow(
 					requestedIdentifier,
-					'Passkey registration is only allowed for the authenticated user'
+					'Passkey registration is only allowed for the authenticated user',
+					isAuthIdentifier(body.userId) ? 'id' : 'login'
 				);
 				await this.requirePasskeyRegistrationActor(apiReq, this.storage.getUserId(targetUser));
 			} else {
@@ -1278,9 +1289,9 @@ export default class AuthModule<UserEntity, PublicUser>
 
 	private async postImpersonation(apiReq: ApiRequest): Promise<[number, ApiLoginRes<PublicUser>]> {
 		this.assertAuthReady();
-		const { targetIdentifier, metadata } = this.parseImpersonationRequest(apiReq);
+		const { targetIdentifier, by, metadata } = this.parseImpersonationRequest(apiReq);
 		const actor = await this.resolveActorContext(apiReq);
-		const targetUser = await this.getUserOrThrow(targetIdentifier, 'Target user not found');
+		const targetUser = await this.getUserOrThrow(targetIdentifier, 'Target user not found', by);
 		await this.ensureImpersonationAllowed(apiReq, actor.user, targetUser);
 		const impersonationMetadata: TokenIssueOptions = {
 			...metadata,
@@ -1325,13 +1336,13 @@ export default class AuthModule<UserEntity, PublicUser>
 			return this.getUserOrThrow(result.userId, 'User not found for passkey verification');
 		}
 		if (result.login) {
-			return this.getUserOrThrow(result.login, 'User not found for passkey verification');
+			return this.getUserOrThrow(result.login, 'User not found for passkey verification', 'login');
 		}
 		if (params.userId !== undefined) {
 			return this.getUserOrThrow(params.userId, 'User not found for passkey verification');
 		}
 		if (params.login) {
-			return this.getUserOrThrow(params.login, 'User not found for passkey verification');
+			return this.getUserOrThrow(params.login, 'User not found for passkey verification', 'login');
 		}
 		throw new ApiError({
 			code: 500,
@@ -1857,7 +1868,8 @@ export default class AuthModule<UserEntity, PublicUser>
 
 		const coreAuthSupported =
 			this.storageImplementsAll([
-				'getUser',
+				'getUserById',
+				'getUserByLoginOrEmail',
 				'getUserPasswordHash',
 				'getUserId',
 				'verifyPassword',
