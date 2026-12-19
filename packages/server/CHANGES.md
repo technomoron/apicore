@@ -1,5 +1,10 @@
 # Changes
 
+Unreleased
+----------
+
+* Preserve JSON types, array order and empty containers in request signatures. Upgrade both ends together for signed JSON requests.
+
 Version 1.2.2 (2026-12-18)
 --------------------------
 

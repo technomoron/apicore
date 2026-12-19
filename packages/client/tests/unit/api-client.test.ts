@@ -981,7 +981,7 @@ test('invalid JSON response yields ApiResponse error with HTTP status code', asy
 	}
 });
 
-test('signs sorted query and POST parameters with the configured shared secret', async () => {
+test('signs sorted query parameters and JSON object keys with the configured shared secret', async () => {
 	const realFetch = globalThis.fetch;
 	let capturedHeaders = new Headers();
 	(globalThis as unknown as { fetch: unknown }).fetch = async (_input: unknown, init: RequestInit) => {
@@ -998,7 +998,7 @@ test('signs sorted query and POST parameters with the configured shared secret',
 
 		const timestamp = capturedHeaders.get('x-apicore-timestamp');
 		expect(timestamp).toMatch(/^\d+$/);
-		const content = `POST\n/api/items\n${timestamp}\na=1&a=3&z=9\na=2&z=2`;
+		const content = `POST\n/api/items\n${timestamp}\na=1&a=3&z=9\njson:{"a":"2","z":"2"}`;
 		const expected = createHmac('sha256', 'shared-request-secret').update(content).digest('hex');
 		expect(capturedHeaders.get('x-apicore-signature')).toBe(expected);
 		expect(client.getConfig().signer).toBeUndefined();
@@ -1038,7 +1038,7 @@ test.each(['header', 'parameter'] as const)(
 		const clientSigner = new HmacSigner(options);
 		const serverSigner = new ServerHmacSigner(options);
 		const headers = new Headers({ 'content-type': 'application/json' });
-		const init = { method: 'POST', body: JSON.stringify({ z: '2', a: ['3', '1'] }) };
+		const init = { method: 'POST', body: JSON.stringify({ z: false, a: ['3', 1, null, [], { ts: 'keep' }] }) };
 		const signed = await clientSigner.apply('https://example.test/items?b=2&a=0', init, headers);
 		const url = new URL(String(signed.input));
 		const body = typeof signed.body === 'string' ? (JSON.parse(signed.body) as Record<string, unknown>) : undefined;
@@ -1054,6 +1054,43 @@ test.each(['header', 'parameter'] as const)(
 		).resolves.toBeUndefined();
 	}
 );
+
+test.each(['"false"', 'false', 'null', '""', '[]', '[2,1]', '{}'])(
+	'client and server agree on the JSON body %s',
+	async (body) => {
+		const options = { secret: 'shared' };
+		const headers = new Headers({ 'content-type': 'application/json; charset=utf-8' });
+		await new HmacSigner(options).apply('https://example.test/items', { method: 'POST', body }, headers);
+		await new ServerHmacSigner(options).verify({
+			method: 'POST',
+			url: '/items',
+			headers: Object.fromEntries(headers),
+			body: JSON.parse(body)
+		});
+	}
+);
+
+test('parameter signing supports a POST without an application body', async () => {
+	const options = { secret: 'shared', in: 'parameter' } as const;
+	const headers = new Headers();
+	const signed = await new HmacSigner(options).apply('https://example.test/items', { method: 'POST' }, headers);
+	const body = JSON.parse(String(signed.body));
+	await new ServerHmacSigner(options).verify({ method: 'POST', url: '/items', headers: Object.fromEntries(headers), body });
+	expect(body).toEqual({});
+});
+
+test('URL-encoded fields retain form encoding after parsing', async () => {
+	const options = { secret: 'shared' };
+	const headers = new Headers({ 'content-type': 'application/x-www-form-urlencoded' });
+	const body = new URLSearchParams('a=2&a=1&b=hello+world');
+	await new HmacSigner(options).apply('https://example.test/items', { method: 'POST', body }, headers);
+	await new ServerHmacSigner(options).verify({
+		method: 'POST',
+		url: '/items',
+		headers: Object.fromEntries(headers),
+		body: { b: 'hello world', a: ['2', '1'] }
+	});
+});
 
 test('reports unsupported signed multipart requests as a client error without fetching', async () => {
 	const realFetch = globalThis.fetch;

@@ -98,7 +98,9 @@ const client = new ApiClient('https://api.example.com', {
 
 The signature defaults to `X-ApiCore-Signature` with a Unix timestamp in `X-ApiCore-Timestamp`. Set `in: 'parameter'` to put both values in the query string for GET and DELETE, or in the JSON/form body for other methods. `signature` and `timestamp` customize their names.
 
-Query-string and top-level JSON or URL-encoded body parameters are sorted separately by name and content before signing. Signed requests support string and `URLSearchParams` bodies; multipart bodies return a client-side 400 response without making a request.
+JSON signatures use `json:` followed by compact JSON with recursively sorted object keys. Array order, scalar types and empty containers are preserved. Update the client and server together for signed JSON requests.
+
+Query strings and URL-encoded forms retain their existing name and value sorting. Signed requests support string and `URLSearchParams` bodies. Multipart bodies return a client-side 400 response without making a request.
 
 ## Multipart requests
 

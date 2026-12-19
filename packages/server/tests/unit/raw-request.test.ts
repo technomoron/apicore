@@ -46,7 +46,7 @@ describe('rawRequest', () => {
 
 		const headers = new Headers(captured?.init.headers);
 		const timestamp = headers.get('x-vendor-time');
-		const content = `POST\n/items\n${timestamp}\na=1&b=2\nc=3`;
+		const content = `POST\n/items\n${timestamp}\na=1&b=2\njson:{"c":"3"}`;
 		expect(headers.get('x-custom')).toBe('value');
 		expect(headers.get('x-vendor-signature')).toBe(createHmac('sha256', 'shared').update(content).digest('hex'));
 	});
