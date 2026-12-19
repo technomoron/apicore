@@ -3,6 +3,7 @@
 Unreleased
 ----------
 
+* Wait for Express middleware callbacks and stop dispatch when middleware responds or reports an error.
 * Restrict OAuth authorization codes to the token endpoint and issuer that created them.
 * Preserve JSON types, array order and empty containers in request signatures. Upgrade both ends together for signed JSON requests.
 

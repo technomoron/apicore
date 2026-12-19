@@ -10,7 +10,7 @@ import { createWriteStream } from 'node:fs';
 import { access, mkdir, readFile, readdir, rm, statfs } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { Transform } from 'node:stream';
+import { finished, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 import cookie, { type CookieSerializeOptions } from '@fastify/cookie';
@@ -189,6 +189,28 @@ class FastifyResponseAdapter implements _ApiReply {
 	private statusCode = 200;
 
 	constructor(private readonly reply: FastifyReply) {}
+
+	// Wait for next or response completion, including a disconnected client.
+	public async runMiddleware(handler: CompatRequestHandler, req: ExpressApiRequest): Promise<void> {
+		let cleanup: (() => void) | undefined;
+		try {
+			await new Promise<void>((resolve, reject) => {
+				cleanup = finished(this.reply.raw, () => {
+					if (!this.reply.sent) this.reply.hijack();
+					resolve();
+				});
+				const result = handler(req, this, (error) => (error ? reject(error) : resolve()));
+				// A callback handler can finish its own promise before calling next.
+				if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+					Promise.resolve(result).then(() => {
+						if (handler.length < 3) resolve();
+					}, reject);
+				}
+			});
+		} finally {
+			cleanup?.();
+		}
+	}
 
 	public get headersSent(): boolean {
 		return this.reply.sent;
@@ -2422,109 +2444,57 @@ export class ApiServer {
 				if (handler.length === 4) {
 					this.compatGlobalErrorHandler = handler as CompatErrorHandler;
 				} else {
-					const fn = handler as CompatRequestHandler;
-					this.fastify.addHook('preHandler', async (request, reply) => {
-						const req = this.toExtendedReq(request);
-						const res = new FastifyResponseAdapter(reply);
-						await this.runCompatRequestHandler(fn, req, res);
-					});
+					this.fastify.addHook('preHandler', (request, reply) =>
+						this.runCompatHandlers([handler], request, reply)
+					);
 				}
 			}
 			return this;
 		}
-		const path = pathOrHandler;
-		const stack = handlers;
-		this.fastify.all(path, async (request, reply) => {
-			const req = this.toExtendedReq(request);
-			const res = new FastifyResponseAdapter(reply);
-			try {
-				await this.runCompatHandlers(stack, req, res);
-			} catch (error) {
-				await this.runCompatErrorHandlers(error, stack, req, res);
-			}
-		});
+		this.fastify.all(pathOrHandler, (request, reply) => this.runCompatHandlers(handlers, request, reply));
 		return this;
 	}
 
+	// Apply the same completion and error rules to global hooks and mounted handlers.
 	private async runCompatHandlers(
 		stack: Array<CompatRequestHandler | CompatErrorHandler>,
-		req: ExpressApiRequest,
-		res: _ApiReply
+		request: FastifyRequest,
+		reply: FastifyReply
 	): Promise<void> {
-		const handlers = stack.filter((fn) => fn.length !== 4) as CompatRequestHandler[];
-		for (const fn of handlers) {
-			await this.runCompatRequestHandler(fn, req, res);
-			if (res.headersSent) {
-				return;
+		const req = this.toExtendedReq(request);
+		const res = new FastifyResponseAdapter(reply);
+		try {
+			for (const handler of stack) {
+				if (handler.length === 4) continue;
+				await res.runMiddleware(handler as CompatRequestHandler, req);
+				if (res.headersSent) return;
 			}
+		} catch (error) {
+			await this.runCompatErrorHandlers(error, stack, req, res);
 		}
 	}
 
-	private async runCompatRequestHandler(
-		fn: CompatRequestHandler,
-		req: ExpressApiRequest,
-		res: _ApiReply
-	): Promise<void> {
-		await new Promise<void>((resolve, reject) => {
-			let nextCalled = false;
-			const next: CompatNext = (error?: unknown) => {
-				nextCalled = true;
-				if (error) {
-					reject(error);
-					return;
-				}
-				resolve();
-			};
-			try {
-				const out = fn(req, res, next);
-				Promise.resolve(out)
-					.then(() => {
-						if (!nextCalled) resolve();
-					})
-					.catch(reject);
-			} catch (error) {
-				reject(error);
-			}
-		});
-	}
-
+	// Forward errors through mounted and global Express error handlers.
 	private async runCompatErrorHandlers(
 		error: unknown,
 		stack: Array<CompatRequestHandler | CompatErrorHandler>,
 		req: ExpressApiRequest,
-		res: _ApiReply
+		res: FastifyResponseAdapter
 	): Promise<void> {
 		const errorHandlers = stack.filter((fn) => fn.length === 4) as CompatErrorHandler[];
 		if (this.compatGlobalErrorHandler) {
 			errorHandlers.push(this.compatGlobalErrorHandler);
 		}
-		if (errorHandlers.length === 0) {
-			throw error;
-		}
-		let currentError: unknown = error;
+		let currentError = error;
 		for (const handler of errorHandlers) {
-			await new Promise<void>((resolve, reject) => {
-				const next: CompatNext = (nextError?: unknown) => {
-					if (nextError) {
-						currentError = nextError;
-					}
-					resolve();
-				};
-				try {
-					Promise.resolve(handler(currentError, req, res, next))
-						.then(() => resolve())
-						.catch(reject);
-				} catch (caught) {
-					reject(caught);
-				}
-			});
-			if (res.headersSent) {
-				return;
+			try {
+				await res.runMiddleware(handler.bind(undefined, currentError), req);
+			} catch (caught) {
+				currentError = caught;
 			}
+			if (res.headersSent) return;
 		}
-		if (!res.headersSent) {
-			throw currentError;
-		}
+		throw currentError;
 	}
 
 	public expressAuth(auth: { type: ApiAuthType; req: ApiAuthClass }): CompatRequestHandler {

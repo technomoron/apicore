@@ -167,6 +167,8 @@ server.fastify.get('/health', async () => ({ status: 'ok' }));
 server.start();
 ```
 
+Global and path-mounted `useExpress()` middleware that declares `next` must call it to continue or send a response to stop. This also applies to async callbacks. Use `next(error)` to pass a failure to an error handler. Middleware without a `next` parameter can return a promise to continue when it resolves.
+
 Compatibility routes registered with `useExpress()` receive the original Node request stream plus
 `req.fastifyRequest`, so upload endpoints can use the Fastify multipart plugin without registering it
 again:
