@@ -61,4 +61,4 @@ With `auth: { type: 'none' }`, the upload URL is a bearer capability: anyone who
 
 Incomplete TUS uploads and staged MIME files expire. `lazy` cleanup runs opportunistically, `interval` uses a lightweight internal timer, and `off` disables automatic cleanup.
 
-`POST <apiBasePath>/v1/uploads/purge` triggers cleanup immediately. It requires strict authentication with the `admin` authorization class. Completed TUS uploads are preserved.
+`POST <apiBasePath>/v1/uploads/purge` triggers cleanup immediately. It requires strict authentication with the [admin role claim](../auth/README.md#admin-routes). Completed TUS uploads are preserved.

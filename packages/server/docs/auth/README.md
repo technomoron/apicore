@@ -44,6 +44,12 @@ server.start();
 
 With the default namespace and core base path, these routes start with `/api/auth`. Strict routes require an active stored session for JWT authentication even when `validateTokens` is false.
 
+## Admin routes
+
+Routes with `auth: { type: 'yes', req: 'admin' }` require the access token claim `role: 'admin'`. This includes `POST /api/v1/uploads/purge` with the default API base path. Built-in login, refresh, passkey and OAuth flows do not assign roles. API keys also lack this claim, so these identities receive HTTP 403 by default.
+
+Override `AuthModule.buildTokenPayload()` to add the claim to the base payload only for users with a server-verified admin role. For API keys or a live permission check, override `ApiServer.authorize()` and explicitly enforce the admin policy.
+
 ## Token lifetime
 
 `accessExpiry` and `refreshExpiry` are seconds. When `keepSession` is false, the refresh JWT, stored record, and cookie use `sessionRefreshExpiry`. A positive numeric `keepSession` requests a lifetime in seconds, capped at `refreshExpiry` on login and rotation. Session cookies omit `Max-Age`, but their signed refresh token still expires.
