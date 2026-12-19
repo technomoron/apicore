@@ -4,7 +4,7 @@ import { Transaction } from 'sequelize';
 import { normalizeNumericUserId } from '../auth-api/user-id.js';
 import { decodeStringArray, encodeStringArray } from '../sequelize-utils.js';
 
-import { OAuthStore, type AuthCode, type OAuthClient } from './base.js';
+import { matchesCodeIssuer, OAuthStore, type AuthCode, type OAuthClient } from './base.js';
 import {
 	OAuthClientModel,
 	OAuthCodeModel,
@@ -144,7 +144,12 @@ export class SequelizeOAuthStore extends OAuthStore {
 		} as OAuthCodeCreationAttributes);
 	}
 
-	public override async consumeAuthCode(code: string, clientId?: string): Promise<AuthCode | null> {
+	// Check the issuer under the row lock before deleting the code.
+	public override async consumeAuthCode(
+		code: string,
+		clientId?: string,
+		issuer?: string | null
+	): Promise<AuthCode | null> {
 		const sequelize = this.codes.sequelize;
 		if (!sequelize) {
 			throw new Error('Code model is not bound to a Sequelize instance');
@@ -164,11 +169,11 @@ export class SequelizeOAuthStore extends OAuthStore {
 				if (!model) {
 					return null;
 				}
+				const record = this.toAuthCode(model);
+				if (model.metadata != null && !record.metadata) return null;
+				if (!matchesCodeIssuer(record, issuer)) return null;
 				await model.destroy({ transaction });
-				if (model.expires.getTime() <= Date.now()) {
-					return null;
-				}
-				return this.toAuthCode(model);
+				return record.expiresAt.getTime() <= Date.now() ? null : record;
 			}
 		);
 	}

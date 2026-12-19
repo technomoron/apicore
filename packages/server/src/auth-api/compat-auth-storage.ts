@@ -179,11 +179,12 @@ export class CompositeAuthAdapter<UserRow, PublicUser> implements AuthAdapter<Us
 		};
 	}
 
-	public async consumeAuthCode(code: string, clientId: string): Promise<AuthCodeData | null> {
+	// Pass the issuer filter to the OAuth store.
+	public async consumeAuthCode(code: string, clientId: string, issuer?: string | null): Promise<AuthCodeData | null> {
 		if (!this.oauthStore) {
 			return null;
 		}
-		const consumed = await this.oauthStore.consumeAuthCode(code, clientId);
+		const consumed = await this.oauthStore.consumeAuthCode(code, clientId, issuer);
 		if (!consumed) {
 			return null;
 		}
