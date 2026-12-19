@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { assertTokenLookupField, hasTokenDeleteField, TokenStore } from './base.js';
+import { assertTokenLookupField, hasTokenDeleteField, isActiveToken, TokenStore } from './base.js';
 
 import type { Token } from './types.js';
 
@@ -76,13 +76,12 @@ export class JsonTokenStore extends TokenStore {
 			else records.push(normalized);
 		});
 	}
+	// Restrict ordinary lookups to active sessions.
 	public override async get(query: Partial<Token>, options?: { includeExpired?: boolean }): Promise<Token | null> {
 		assertTokenLookupField(query);
 		return (
 			this.read().find(
-				(record) =>
-					this.matches(record, query) &&
-					(options?.includeExpired || (record.status !== 'revoked' && record.expires!.getTime() > Date.now()))
+				(record) => this.matches(record, query) && (options?.includeExpired || isActiveToken(record))
 			) ?? null
 		);
 	}
@@ -95,6 +94,7 @@ export class JsonTokenStore extends TokenStore {
 			return count;
 		});
 	}
+	// Keep revocation permanent across subsequent session updates.
 	public override async update(updates: Partial<Token> & { refreshToken: string }): Promise<boolean> {
 		return this.change((records) => {
 			const index = records.findIndex(
@@ -103,18 +103,22 @@ export class JsonTokenStore extends TokenStore {
 					(updates.clientId === undefined || updates.clientId === record.clientId)
 			);
 			if (index < 0) return false;
-			records[index] = this.normalizeToken({ ...records[index], ...updates });
+			const current = records[index];
+			records[index] = this.normalizeToken({
+				...current,
+				...updates,
+				status: current.status === 'revoked' ? 'revoked' : updates.status
+			});
 			return true;
 		});
 	}
+	// Filter inactive sessions before pagination.
 	public override async list(
 		userId: string | number,
 		options: { limit?: number; offset?: number; includeExpired?: boolean } = {}
 	): Promise<Token[]> {
 		const records = this.read().filter(
-			(record) =>
-				record.userId === String(userId) &&
-				(options.includeExpired || (record.status !== 'revoked' && record.expires!.getTime() > Date.now()))
+			(record) => record.userId === String(userId) && (options.includeExpired || isActiveToken(record))
 		);
 		return records.slice(options.offset ?? 0, (options.offset ?? 0) + (options.limit ?? records.length));
 	}

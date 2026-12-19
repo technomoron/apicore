@@ -82,11 +82,20 @@ function optionalNonEmptyString(value: unknown): string | undefined {
 	return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
+// Check both fields because adapters can omit status and expiry can pass after storage.
+export function isActiveToken(token: Token): boolean {
+	return (
+		(token.status === undefined || token.status === 'active') &&
+		(token.expires === undefined || token.expires.getTime() > Date.now())
+	);
+}
+
+// Revocation takes precedence over the time-based session status.
 function tokenStatus(input: Partial<Token>, expires: Date): Token['status'] {
 	if (input.status === 'revoked') {
 		return 'revoked';
 	}
-	return expires.getTime() < Date.now() ? 'expired' : 'active';
+	return expires.getTime() <= Date.now() ? 'expired' : 'active';
 }
 
 function normalizeTokenInternal(input: Partial<Token> & { scope?: string | string[] }): Token {

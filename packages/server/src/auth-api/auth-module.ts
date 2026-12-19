@@ -1861,6 +1861,7 @@ export default class AuthModule<UserEntity, PublicUser>
 		return undefined;
 	}
 
+	// Require stored sessions for JWT access to identity and session management.
 	override defineRoutes(): ApiRoute[] {
 		const routes: ApiRoute[] = [];
 
@@ -1914,21 +1915,21 @@ export default class AuthModule<UserEntity, PublicUser>
 				method: 'get',
 				path: '/v1/me',
 				handler: (req) => this.getMe(req),
-				auth: { type: 'yes', req: 'any' },
+				auth: { type: 'strict', req: 'any' },
 				schema: { querystring: emptyObjectSchema }
 			},
 			{
 				method: 'get',
 				path: '/v1/me/sessions',
 				handler: (req) => this.getSessions(req),
-				auth: { type: 'yes', req: 'any' },
+				auth: { type: 'strict', req: 'any' },
 				schema: { querystring: emptyObjectSchema }
 			},
 			{
 				method: 'delete',
 				path: '/v1/me/sessions/:sessionId',
 				handler: (req) => this.deleteSession(req),
-				auth: { type: 'yes', req: 'any' },
+				auth: { type: 'strict', req: 'any' },
 				schema: {
 					params: sessionParamsSchema,
 					querystring: emptyObjectSchema

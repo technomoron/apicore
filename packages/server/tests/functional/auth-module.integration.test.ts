@@ -112,6 +112,40 @@ describe('AuthModule integration', () => {
 		expect(denied.status).toBe(401);
 	});
 
+	it.each(['memory', 'unfiltered adapter'])('rejects revoked sessions from %s', async (backend) => {
+		const login = await harness.agent
+			.post('/api/auth/v1/login')
+			.send({ login: userInput.login, password: userInput.password })
+			.expect(200);
+		const { accessToken, refreshToken } = login.body.data;
+		const token = await harness.store.getToken({ refreshToken });
+		if (!token) throw new Error('Missing login session');
+		const revoked = { ...token, status: 'revoked' as const };
+		await harness.store.storeToken(revoked);
+		if (backend === 'unfiltered adapter') {
+			vi.spyOn(harness.store.tokenStore, 'get').mockResolvedValue(revoked);
+			vi.spyOn(harness.store.tokenStore, 'list').mockResolvedValue([revoked]);
+		}
+
+		const authorization = `Bearer ${accessToken}`;
+		await harness.agent.get('/api/auth/v1/me').set('Authorization', authorization).expect(401);
+		await harness.agent.get('/api/auth/v1/me/sessions').set('Authorization', authorization).expect(401);
+		await harness.agent
+			.delete(`/api/auth/v1/me/sessions/${token.sessionId}`)
+			.set('Authorization', authorization)
+			.expect(401);
+		await harness.agent
+			.get('/api/auth/v1/me')
+			.set('Cookie', [`refresh=${refreshToken}`])
+			.expect(401);
+		await harness.agent.post('/api/auth/v1/refresh').send({ refreshToken }).expect(401);
+
+		expect(await harness.server.listTokens(harness.userId)).toEqual([]);
+		expect(await harness.server.getToken({ refreshToken }, { includeExpired: true })).toMatchObject({
+			status: 'revoked'
+		});
+	});
+
 	it('lists and revokes sessions by non-secret session id', async () => {
 		const loginResponse = await harness.agent.post('/api/auth/v1/login').send({
 			login: userInput.login,

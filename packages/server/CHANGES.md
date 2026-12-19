@@ -3,6 +3,7 @@
 Unreleased
 ----------
 
+* Reject revoked sessions during authentication and refresh. The built-in `/v1/me` routes now require an active session for JWT access.
 * Keep Sequelize users, tokens, OAuth records and passkeys isolated across connections and table prefixes. Prefixed tables now use prefixed model names.
 * Wait for Express middleware callbacks and stop dispatch when middleware responds or reports an error.
 * Restrict OAuth authorization codes to the token endpoint and issuer that created them.

@@ -1,4 +1,4 @@
-import { assertTokenLookupField, hasTokenDeleteField, TokenStore } from './base.js';
+import { assertTokenLookupField, hasTokenDeleteField, isActiveToken, TokenStore } from './base.js';
 
 import type { Token } from './types.js';
 
@@ -33,13 +33,11 @@ const TOKEN_QUERY_PREDICATES: TokenQueryPredicate[] = [
 	(record, query) => query.label === undefined || record.label === query.label
 ];
 
-function isExpired(record: Token): boolean {
-	return (record.expires ? record.expires.getTime() : Infinity) < Date.now();
-}
-
+// Include inactive records only for explicit inspection and deletion.
 function matchesQuery(record: Token, query: Partial<Token>, includeExpired: boolean): boolean {
 	return (
-		(includeExpired || !isExpired(record)) && TOKEN_QUERY_PREDICATES.every((predicate) => predicate(record, query))
+		(includeExpired || isActiveToken(record)) &&
+		TOKEN_QUERY_PREDICATES.every((predicate) => predicate(record, query))
 	);
 }
 
@@ -162,6 +160,7 @@ export class MemoryTokenStore extends TokenStore {
 		return removed;
 	}
 
+	// Keep revocation permanent across subsequent session updates.
 	public override async update(params: Partial<Token> & { refreshToken: string }): Promise<boolean> {
 		const token = this.tokens.get(params.refreshToken);
 		if (!token) {
@@ -194,6 +193,9 @@ export class MemoryTokenStore extends TokenStore {
 		maybeAssign('refreshTtlSeconds');
 		maybeAssign('loginType');
 		maybeAssign('sessionCookie');
+		if (params.status === 'revoked') {
+			merged.status = 'revoked';
+		}
 
 		const normalized = this.normalizeToken(merged);
 		const previousUserId = token.userId;

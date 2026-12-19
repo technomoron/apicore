@@ -41,6 +41,7 @@ import { hydrateGetBody, isPlainObject } from './base/request-utils.js';
 import { SecurityEventService, type SecurityEventSink } from './base/security-events.js';
 import { RateLimitService, type RateLimitConfig } from './limiter/rate-limit.js';
 import {
+	isActiveToken,
 	TokenStore,
 	type JwtDecodeResult,
 	type JwtSignPayload,
@@ -1308,16 +1309,14 @@ export class ApiServer {
 		throw new Error('Token store is not configured');
 	}
 
+	// Enforce active sessions even when an adapter returns inactive records.
 	public async getToken(query: TokenIdentityQuery, opts?: { includeExpired?: boolean }): Promise<Token | null> {
 		const normalized = normalizeTokenIdentityQuery(query);
-		if (this.tokenStoreAdapter) {
-			return this.tokenStoreAdapter.get(normalized, opts);
-		}
 		const storage = this.storageAdapter as TokenStoreAdapter;
-		if (typeof storage.getToken === 'function') {
-			return storage.getToken(normalized, opts);
-		}
-		return null;
+		const token = this.tokenStoreAdapter
+			? await this.tokenStoreAdapter.get(normalized, opts)
+			: await storage.getToken?.(normalized, opts);
+		return token && (opts?.includeExpired || isActiveToken(token)) ? token : null;
 	}
 
 	public async deleteToken(query: TokenIdentityQuery): Promise<number> {
@@ -1332,19 +1331,17 @@ export class ApiServer {
 		return 0;
 	}
 
+	// Apply the same visibility rules as individual token lookups.
 	public async listTokens(
 		userId: AuthIdentifier,
 		opts?: { limit?: number; offset?: number; includeExpired?: boolean }
 	): Promise<Token[]> {
 		const normalizedUserId = String(userId);
-		if (this.tokenStoreAdapter) {
-			return this.tokenStoreAdapter.list(normalizedUserId, opts);
-		}
 		const storage = this.storageAdapter as TokenStoreAdapter;
-		if (typeof storage.listTokens === 'function') {
-			return storage.listTokens(normalizedUserId, opts);
-		}
-		return [];
+		const tokens = this.tokenStoreAdapter
+			? await this.tokenStoreAdapter.list(normalizedUserId, opts)
+			: ((await storage.listTokens?.(normalizedUserId, opts)) ?? []);
+		return opts?.includeExpired ? tokens : tokens.filter(isActiveToken);
 	}
 
 	public async createPasskeyChallenge(params: PasskeyChallengeParams): Promise<PasskeyChallenge> {
@@ -2320,9 +2317,15 @@ export class ApiServer {
 		return this.config.validateTokens || authType === 'strict';
 	}
 
+	// Only reuse an active session bound to this access token and user.
 	private async assertStoredAccessToken(apiReq: ApiRequest, token: string, tokenData: ApiTokenData): Promise<void> {
 		const userId = String(this.extractTokenUserId(tokenData));
-		if (apiReq.authToken && apiReq.authToken.accessToken === token && String(apiReq.authToken.userId) === userId) {
+		if (
+			apiReq.authToken &&
+			isActiveToken(apiReq.authToken) &&
+			apiReq.authToken.accessToken === token &&
+			String(apiReq.authToken.userId) === userId
+		) {
 			return;
 		}
 		const stored = await this.getToken({
