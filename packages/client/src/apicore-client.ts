@@ -66,6 +66,10 @@ const DEBUG_SENSITIVE_KEYS = new Set([
 	'apikey',
 	'api_key',
 	'authorization',
+	'proxy-authorization',
+	'cookie',
+	'set-cookie',
+	'x-api-key',
 	'x-apicore-signature',
 	'code_verifier',
 	'codeverifier'
@@ -97,10 +101,7 @@ function sanitizeDebugValue(value: unknown): unknown {
 function sanitizeDebugHeaders(headers: Headers): Record<string, string> {
 	const out: Record<string, string> = {};
 	for (const [key, value] of headers.entries()) {
-		out[key] =
-			DEBUG_SENSITIVE_KEYS.has(key.toLowerCase()) || key.toLowerCase() === 'cookie'
-				? DEBUG_REDACTED_VALUE
-				: value;
+		out[key] = DEBUG_SENSITIVE_KEYS.has(key.toLowerCase()) ? DEBUG_REDACTED_VALUE : value;
 	}
 	return out;
 }
@@ -568,10 +569,7 @@ class ApiClient {
 			const jsondata = await this.parseJsonResponse<T>(response);
 
 			if (this.debug) {
-				console.log('Login Response Headers:');
-				response.headers.forEach((value, name) => {
-					console.log(`${name}: ${value}`);
-				});
+				console.log('Login Response Headers:', sanitizeDebugHeaders(response.headers));
 			}
 
 			if (response.ok) {
@@ -610,10 +608,7 @@ class ApiClient {
 			const jsondata = await this.parseJsonResponse<T>(response);
 
 			if (this.debug) {
-				console.log('Logout Response Headers:');
-				response.headers.forEach((value, name) => {
-					console.log(`${name}: ${value}`);
-				});
+				console.log('Logout Response Headers:', sanitizeDebugHeaders(response.headers));
 			}
 
 			if (!response.ok) {

@@ -3,6 +3,7 @@
 Unreleased
 ----------
 
+* Redact credentials from login and logout response headers in debug logs.
 * Stop automatically retrying timed-out POST requests.
 * Preserve JSON types, array order and empty containers in request signatures. Upgrade both ends together for signed JSON requests.
 

@@ -1133,3 +1133,31 @@ test('reports unsupported signed multipart requests as a client error without fe
 		globalThis.fetch = realFetch;
 	}
 });
+
+// Node exposes Set-Cookie to fetch callers on both authentication endpoints.
+test('login and logout redact response credentials in debug logs', async () => {
+	const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+	const realFetch = globalThis.fetch;
+	globalThis.fetch = async () =>
+		Response.json(
+			{ success: true, code: 200, data: {} },
+			{
+				headers: {
+					'Set-Cookie': 'refreshToken=cookie-secret; HttpOnly',
+					Authorization: 'Bearer response-secret',
+					'X-Trace': 'trace-id'
+				}
+			}
+		);
+	try {
+		const client = new ApiClient('https://example.test', { debug: true });
+		await client.login('u', 'p', 'd', 'f');
+		await client.logout();
+		const output = JSON.stringify(log.mock.calls);
+		expect(output).not.toMatch(/cookie-secret|response-secret/);
+		expect(output.match(/trace-id/g)).toHaveLength(2);
+	} finally {
+		globalThis.fetch = realFetch;
+		log.mockRestore();
+	}
+});
