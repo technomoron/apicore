@@ -160,18 +160,6 @@ export class MemoryUserStore<
 				...existing,
 				...(normalizedInput as Record<string, unknown>)
 			} as UserAttributes;
-			if (updates.login !== existing.login) {
-				const loginOwner = this.loginToId.get(updates.login);
-				if (loginOwner !== undefined && loginOwner !== existing.user_id) {
-					throw new Error(`User with login ${updates.login} already exists`);
-				}
-			}
-			if (updates.email !== existing.email) {
-				const emailOwner = this.emailToId.get(updates.email);
-				if (emailOwner !== undefined && emailOwner !== existing.user_id) {
-					throw new Error(`User with email ${updates.email} already exists`);
-				}
-			}
 			if (normalizedInput.password && normalizedInput.password.length > 0) {
 				updates.password = await this.hashPassword(normalizedInput.password);
 			} else {
@@ -191,7 +179,8 @@ export class MemoryUserStore<
 		}
 		const updates: UserAttributes = {
 			...user,
-			...(patch as Record<string, unknown>)
+			...(patch as Record<string, unknown>),
+			user_id: user.user_id
 		} as UserAttributes;
 		if (patch.password && patch.password.length > 0) {
 			updates.password = await this.hashPassword(patch.password);
@@ -219,7 +208,16 @@ export class MemoryUserStore<
 		return user.user_id;
 	}
 
+	// Check both indexes after any password hashing and before changing the stored account.
 	private persistUser(user: UserAttributes): void {
+		const loginOwner = this.loginToId.get(user.login);
+		if (loginOwner !== undefined && loginOwner !== user.user_id) {
+			throw new Error(`User with login ${user.login} already exists`);
+		}
+		const emailOwner = this.emailToId.get(user.email);
+		if (emailOwner !== undefined && emailOwner !== user.user_id) {
+			throw new Error(`User with email ${user.email} already exists`);
+		}
 		const snapshot = { ...user } as UserAttributes;
 		this.usersById.set(user.user_id, snapshot);
 		for (const [login, id] of [...this.loginToId.entries()]) {
