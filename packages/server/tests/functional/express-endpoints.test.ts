@@ -242,3 +242,22 @@ describe('Custom Express endpoints', () => {
 		expect(allowed.body).toEqual({ uid: 'api-user', token: 'key-123' });
 	});
 });
+
+// Check locals across separate hooks and across requests.
+it('shares Express locals between global hooks and the mounted handler only within one request', async () => {
+	const server = new TestServer();
+	server.useExpress((req: ExpressApiRequest, res: _ApiReply, next: Next) => {
+		if (req.headers['x-marker']) res.locals.marker = req.headers['x-marker'];
+		next();
+	});
+	server.useExpress((_req: ExpressApiRequest, res: _ApiReply, next: Next) => {
+		res.locals.copy = res.locals.marker;
+		next();
+	});
+	server.useExpress('/locals', (_req: ExpressApiRequest, res: _ApiReply) =>
+		res.json({ marker: res.locals.marker, copy: res.locals.copy })
+	);
+	const first = await server.fastify.inject({ url: '/locals', headers: { 'x-marker': 'one' } });
+	expect(first.json()).toEqual({ marker: 'one', copy: 'one' });
+	expect((await server.fastify.inject({ url: '/locals' })).json()).toEqual({});
+});

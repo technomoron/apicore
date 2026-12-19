@@ -189,7 +189,19 @@ class FastifyResponseAdapter implements _ApiReply {
 	public locals: Record<string, unknown> = {};
 	private statusCode = 200;
 
-	constructor(private readonly reply: FastifyReply) {}
+	private static readonly adapters = new WeakMap<FastifyReply, FastifyResponseAdapter>();
+
+	private constructor(private readonly reply: FastifyReply) {}
+
+	// Share response state across hooks and handlers for this reply.
+	public static forReply(reply: FastifyReply): FastifyResponseAdapter {
+		let adapter = this.adapters.get(reply);
+		if (!adapter) {
+			adapter = new FastifyResponseAdapter(reply);
+			this.adapters.set(reply, adapter);
+		}
+		return adapter;
+	}
 
 	// Wait for next or response completion, including a disconnected client.
 	public async runMiddleware(handler: CompatRequestHandler, req: ExpressApiRequest): Promise<void> {
@@ -1478,7 +1490,7 @@ export class ApiServer {
 		auth: { type: ApiAuthType; req?: ApiAuthClass }
 	): Promise<ApiRequest> {
 		const req = this.toExtendedReq(request);
-		const res = new FastifyResponseAdapter(reply);
+		const res = FastifyResponseAdapter.forReply(reply);
 		const apiReq = this.createApiRequest(req, res);
 		apiReq.tokenData = await this.authenticate(apiReq, auth.type);
 		await this.authorize(apiReq, auth.req ?? 'any');
@@ -2465,7 +2477,7 @@ export class ApiServer {
 		reply: FastifyReply
 	): Promise<void> {
 		const req = this.toExtendedReq(request);
-		const res = new FastifyResponseAdapter(reply);
+		const res = FastifyResponseAdapter.forReply(reply);
 		try {
 			for (const handler of stack) {
 				if (handler.length === 4) continue;
@@ -2726,7 +2738,7 @@ export class ApiServer {
 		rateLimit?: string | false
 	): Promise<void> {
 		const req = this.toExtendedReq(request);
-		const apiReq = this.createApiRequest(req, new FastifyResponseAdapter(reply));
+		const apiReq = this.createApiRequest(req, FastifyResponseAdapter.forReply(reply));
 		try {
 			await this.enforceRateLimit(this.config.rateLimits?.global, apiReq);
 			await this.prepareAuthenticatedRequest(apiReq, auth, apiReq.req, routeValidator, request, reply);
