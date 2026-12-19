@@ -5,6 +5,7 @@ Unreleased
 
 * Cap refresh lifetimes and set auth cookie Max-Age in seconds.
 * **Breaking** Replace `getUser()` with `getUserById()` and `getUserByLoginOrEmail()`. Replace `findUser()` with `findById()` and `findByLoginOrEmail()`.
+* Allow another client to start OAuth login when pending forms reach capacity.
 * Reject duplicate logins and emails when updating in-memory users.
 * Apply the configured proxy trust policy to OAuth login rate limits.
 * Preserve Express response locals across middleware and route handlers.

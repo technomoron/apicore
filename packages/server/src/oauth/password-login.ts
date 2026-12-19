@@ -7,6 +7,7 @@ import type { OAuthAuthorizationContext } from './authorization-server.js';
 import type { AuthIdentifier } from '../auth-api/types.js';
 
 interface PendingLogin {
+	address: string;
 	userId?: AuthIdentifier;
 	url: string;
 	expires: number;
@@ -32,6 +33,7 @@ export interface OAuthPasswordLoginOptions {
 	) => Promise<boolean> | boolean;
 	/** Optional second factor. The application must persist any replay counter. */
 	verifySecondFactor?: (user: unknown, code: string) => Promise<boolean> | boolean;
+	/** Maximum pending forms. A new address can displace the oldest form at capacity. */
 	maxPending?: number;
 }
 
@@ -64,6 +66,20 @@ export class OAuthPasswordLogin {
 	// Use the same proxy policy for pending forms and password attempts.
 	private clientAddress(request: OAuthAuthorizationContext['request']): string {
 		return ensureClientInfo({ req: request }, this.server.config.trustProxy).ip ?? request.ip;
+	}
+
+	// At capacity, replace this client's oldest form before displacing another client's form.
+	private reservePendingSlot(address: string): boolean {
+		if (this.pending.size < (this.options.maxPending ?? 1000)) return true;
+		let own: string | undefined;
+		let other: string | undefined;
+		for (const [id, form] of this.pending) {
+			if (form.address === address) own ??= id;
+			else other ??= id;
+			if (own && other) break;
+		}
+		if (!other) return false;
+		return this.pending.delete(own ?? other);
 	}
 
 	private cleanup(): void {
@@ -132,12 +148,14 @@ ${
 				return { userId: approved.userId };
 			}
 		}
-		if (this.pending.size >= (this.options.maxPending ?? 1000)) {
+		const address = this.clientAddress(request);
+		if (!this.reservePendingSlot(address)) {
 			reply.code(429).send('Too many pending logins. Try again later.');
 			return;
 		}
 		const id = nonce();
 		const pending = {
+			address,
 			url: relative,
 			csrf: nonce(),
 			attempts: 0,

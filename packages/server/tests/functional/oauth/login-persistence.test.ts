@@ -50,9 +50,10 @@ describe('OAuth login and persistent sessions', () => {
 			redirectUris: ['http://127.0.0.1:8123/callback'],
 			scope: ['read']
 		});
-		const api = new ApiServer({ authApi: false }).authStorage(storage);
+		const api = new ApiServer({ authApi: false, trustProxy: 1 }).authStorage(storage);
 		const login = new OAuthPasswordLogin(api, {
 			issuer: 'https://auth.example/oauth',
+			maxPending: 2,
 			allow: () => true,
 			verifySecondFactor: (_user, code) => code === '123456'
 		}).register();
@@ -77,8 +78,16 @@ describe('OAuth login and persistent sessions', () => {
 					code_challenge: createHash('sha256').update(verifier).digest('base64url'),
 					code_challenge_method: 'S256'
 				});
-			const form = await api.fastify.inject({ url });
+			// One proxy client cannot reserve all pending forms and block a second client.
+			const start = (ip: string) => api.fastify.inject({ url, headers: { 'x-forwarded-for': ip } });
+			expect((await start('192.0.2.1')).statusCode).toBe(200);
+			expect((await start('192.0.2.1')).statusCode).toBe(200);
+			expect((await start('192.0.2.1')).statusCode).toBe(429);
+			const form = await start('192.0.2.2');
 			expect(form.statusCode).toBe(200);
+			// Further attempts from the first address must leave the second form valid.
+			expect((await start('192.0.2.1')).statusCode).toBe(200);
+			expect((await start('192.0.2.1')).statusCode).toBe(200);
 			expect(form.body).toContain('Username');
 			expect(form.body).not.toContain('name="code"');
 			expect(form.body).toContain('name="viewport"');
