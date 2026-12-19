@@ -416,7 +416,7 @@ export class OAuthAuthorizationServer {
 			if (!client.redirectUris.includes(redirectUri)) invalid('Invalid redirect_uri');
 			const verifier = required(params, 'code_verifier');
 			if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) invalid('Invalid PKCE verifier');
-			const record = await this.server.consumeAuthCode(required(params, 'code'), client.clientId);
+			const record = await this.server.consumeAuthCode(required(params, 'code'), client.clientId, this.issuer);
 			if (
 				!record ||
 				record.expiresAt.getTime() <= Date.now() ||

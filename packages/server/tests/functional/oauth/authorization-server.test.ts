@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiServer } from '../../../src/apicore-server.js';
+import AuthModule from '../../../src/auth-api/auth-module.js';
 import { MemAuthStore } from '../../../src/auth-api/mem-auth-store.js';
 import { OAuthAuthorizationServer, OAuthProtocolError } from '../../../src/oauth/authorization-server.js';
 
@@ -20,11 +21,21 @@ afterEach(async () => {
 	for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-async function harness(overrides: Partial<OAuthAuthorizationServerOptions> = {}) {
+// Optionally mount both token endpoints against the same store.
+async function harness(overrides: Partial<OAuthAuthorizationServerOptions> = {}, mountLegacy = false) {
 	const store = new MemAuthStore({ bcryptRounds: 4, passkeys: false });
 	await store.initialise();
 	const user = await store.userStore.createUser({ login: 'sally', email: 'sally@example.com', password: 'secret' });
-	const server = new ApiServer({ swaggerEnabled: true }).authStorage(store);
+	const server = new ApiServer({
+		swaggerEnabled: true,
+		accessSecret: 'login-access'.repeat(4),
+		refreshSecret: 'login-refresh'.repeat(4)
+	}).authStorage(store);
+	if (mountLegacy) {
+		const auth = new AuthModule();
+		server.authModule(auth);
+		server.api(auth);
+	}
 	cleanups.push(async () => {
 		await server.fastify.close();
 		await store.close();
@@ -73,22 +84,69 @@ async function harness(overrides: Partial<OAuthAuthorizationServerOptions> = {})
 			headers: { 'content-type': 'application/x-www-form-urlencoded' },
 			payload: new URLSearchParams({ client_id: 'desktop', ...body }).toString()
 		});
+	const grant = {
+		grant_type: 'authorization_code',
+		client_id: 'desktop',
+		redirect_uri: redirectUri,
+		code_verifier: verifier
+	};
+	// Send a code to the legacy JSON endpoint.
+	const legacyExchange = (code: string) =>
+		server.fastify.inject({
+			method: 'POST',
+			url: '/api/auth/v1/oauth2/token',
+			payload: { ...grant, code }
+		});
 	const tokens = async () => {
 		const code = await authorizeCode();
-		const response = await exchange({
-			grant_type: 'authorization_code',
-			code,
-			redirect_uri: redirectUri,
-			code_verifier: verifier,
-			resource
-		});
+		const response = await exchange({ ...grant, code, resource });
 		expect(response.statusCode).toBe(200);
 		return response.json() as { access_token: string; refresh_token: string; scope: string };
 	};
-	return { server, store, provider, authorize, authorizationUrl, authorizeCode, exchange, tokens };
+	return { server, store, provider, authorize, authorizationUrl, authorizeCode, exchange, grant, legacyExchange, tokens };
 }
 
 describe('standard OAuth authorization server', () => {
+	it('keeps codes available only to their issuing endpoint when both modules share storage', async () => {
+		const validateGrant = vi.fn(() => false);
+		const { server, authorizeCode, exchange, grant, legacyExchange } = await harness({ validateGrant }, true);
+		const code = await authorizeCode();
+		expect((await legacyExchange(code)).statusCode).toBe(400);
+		expect(validateGrant).not.toHaveBeenCalled();
+		expect((await exchange({ ...grant, code })).json().error).toBe('invalid_grant');
+		expect(validateGrant).toHaveBeenCalledOnce();
+
+		const legacy = await server.fastify.inject({
+			method: 'POST',
+			url: '/api/auth/v1/oauth2/authorize',
+			payload: {
+				clientId: 'desktop',
+				redirectUri,
+				login: 'sally',
+				password: 'secret',
+				codeChallenge: challenge,
+				codeChallengeMethod: 'S256'
+			}
+		});
+		expect(legacy.statusCode).toBe(200);
+		const legacyCode = legacy.json().data.code;
+		expect((await exchange({ ...grant, code: legacyCode })).json().error).toBe('invalid_grant');
+		expect((await legacyExchange(legacyCode)).statusCode).toBe(200);
+		expect((await legacyExchange(legacyCode)).statusCode).toBe(400);
+	});
+
+	it('rejects standard codes even when a custom adapter ignores the issuer filter', async () => {
+		const { store, authorizeCode, legacyExchange } = await harness({}, true);
+		const code = await authorizeCode();
+		// Simulate a two-argument adapter that returns codes from any issuer.
+		vi.spyOn(store, 'consumeAuthCode').mockImplementation((value, client) =>
+			store.oauthStore.consumeAuthCode(value, client)
+		);
+		const response = await legacyExchange(code);
+		expect(response.statusCode).toBe(400);
+		expect(response.json().message).toBe('Invalid or expired authorization code');
+	});
+
 	it('issues independent service grants and reapplies policy before issuance', async () => {
 		let permitted = true;
 		const { store, exchange, provider } = await harness({ serviceAccounts: { service: '1' }, validateGrant: () => permitted });

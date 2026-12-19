@@ -139,9 +139,10 @@ export class BaseAuthAdapter<UserRow = unknown, SafeUser = unknown> implements A
 	}
 
 	// Override to consume and invalidate an authorization code
-	async consumeAuthCode(code: string, clientId: string): Promise<AuthCodeData | null> {
+	async consumeAuthCode(code: string, clientId: string, issuer?: string | null): Promise<AuthCodeData | null> {
 		void code;
 		void clientId;
+		void issuer;
 		return null;
 	}
 

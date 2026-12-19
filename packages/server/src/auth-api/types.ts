@@ -34,7 +34,8 @@ export interface AuthAdapter<UserRow, SafeUser> {
 	getClient?(clientId: string): Promise<OAuthClient | null>;
 	verifyClientSecret?(client: OAuthClient, clientSecret: string | null): Promise<boolean>;
 	createAuthCode?(request: AuthCodeRequest): Promise<AuthCodeData>;
-	consumeAuthCode?(code: string, clientId: string): Promise<AuthCodeData | null>;
+	// A null issuer selects legacy codes. Omit it to accept any issuer.
+	consumeAuthCode?(code: string, clientId: string, issuer?: string | null): Promise<AuthCodeData | null>;
 	canImpersonate?(params: { realUserId: AuthIdentifier; effectiveUserId: AuthIdentifier }): Promise<boolean>;
 }
 

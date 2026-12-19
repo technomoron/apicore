@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 
 import { normalizeComparableUserId } from '../auth-api/user-id.js';
 
-import { OAuthStore, type AuthCode, type OAuthClient } from './base.js';
+import { matchesCodeIssuer, OAuthStore, type AuthCode, type OAuthClient } from './base.js';
 
 interface StoredClient extends OAuthClient {
 	clientSecret?: string;
@@ -107,12 +107,17 @@ export class MemoryOAuthStore extends OAuthStore {
 		this.enforceCodeCapacity();
 	}
 
-	public override async consumeAuthCode(code: string, clientId?: string): Promise<AuthCode | null> {
+	// Match the requesting issuer before consuming a single-use code.
+	public override async consumeAuthCode(
+		code: string,
+		clientId?: string,
+		issuer?: string | null
+	): Promise<AuthCode | null> {
 		const record = this.codes.get(code);
 		if (!record) {
 			return null;
 		}
-		if (clientId && record.clientId !== clientId) {
+		if ((clientId && record.clientId !== clientId) || !matchesCodeIssuer(record, issuer)) {
 			return null;
 		}
 		if (record.expiresAt.getTime() <= Date.now()) {

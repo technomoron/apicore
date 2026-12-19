@@ -1360,11 +1360,12 @@ export class ApiServer {
 		return this.storageAdapter.createAuthCode(request);
 	}
 
-	public async consumeAuthCode(code: string, clientId: string): Promise<AuthCodeData | null> {
+	// Request a code for this client and issuer from the auth adapter.
+	public async consumeAuthCode(code: string, clientId: string, issuer?: string | null): Promise<AuthCodeData | null> {
 		if (typeof this.storageAdapter.consumeAuthCode !== 'function') {
 			return null;
 		}
-		const consumed = await this.storageAdapter.consumeAuthCode(code, clientId);
+		const consumed = await this.storageAdapter.consumeAuthCode(code, clientId, issuer);
 		if (!consumed || consumed.clientId !== clientId) {
 			return null;
 		}

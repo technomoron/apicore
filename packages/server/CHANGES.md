@@ -1,5 +1,10 @@
 # Changes
 
+Unreleased
+----------
+
+* Restrict OAuth authorization codes to the token endpoint and issuer that created them.
+
 Version 1.2.2 (2026-12-18)
 --------------------------
 
