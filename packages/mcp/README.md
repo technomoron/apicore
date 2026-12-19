@@ -2,11 +2,32 @@
 
 Attach stateless or stateful Streamable HTTP tools to an existing ApiCore listener. Requires Node 24 or later.
 The application supplies one copy of each peer, `@technomoron/apicore-server@^1.2.1` and
-`@modelcontextprotocol/sdk@^1.32.1`. The example uses Zod 4. Server has no dependency on MCP.
+`@modelcontextprotocol/server@^2.6.0`. ApiCore Server has no dependency on MCP.
 
 ```sh
-pnpm add @technomoron/apicore-server @technomoron/apicore-mcp @modelcontextprotocol/sdk@^1.32.1 zod@4
+pnpm add @technomoron/apicore-server @technomoron/apicore-mcp @modelcontextprotocol/server@^2.6.0
 ```
+
+## Protocol versions
+
+Use the same endpoint and tool factory for both versions. When upgrading from 0.1.0, import
+`McpServer` from `@modelcontextprotocol/server` and read the current token from `ctx.http?.authInfo`.
+
+- [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/basic/lifecycle) clients
+  can call `server/discover` or send a tool request directly. Each POST carries the protocol
+  version, client identity and capabilities. The factory receives `era: 'modern'` once per
+  request. Replies use JSON or request-scoped SSE. No session ID is issued or required.
+- Older clients receive `era: 'legacy'` in the factory and use `initialize`. Enable `sessions`
+  for persistent state and GET notifications. These limits apply only to legacy sessions.
+
+A v2 TypeScript client can opt into discovery with `versionNegotiation: { mode: 'auto' }`.
+Inside a tool, use `server.server.getClientCapabilities()` for the current caller's capabilities.
+
+Keep shared application handles outside the request factory. A parent and child may use the
+same handle on separate connections. Verify the caller's current access to the repository
+and the handle's owner and repository on every call. The handle alone grants no permission.
+When configured, `sessions.authorize` runs for both protocol versions. Its partition binds
+legacy sessions. The application controls resource access for each tool.
 
 ## Stateless private service
 
@@ -14,7 +35,7 @@ pnpm add @technomoron/apicore-server @technomoron/apicore-mcp @modelcontextproto
 The following example assumes the parent directory is accessible only to the service user.
 
 ```ts
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import { ApiServer } from '@technomoron/apicore-server';
 import { attachMcp } from '@technomoron/apicore-mcp';
 
@@ -45,12 +66,12 @@ Use `preserveGet: true` if the application already handles GET at the endpoint.
 Return a fresh SDK server or a rejection such as `{ status: 403, error: 'Access denied' }`.
 Register cleanup immediately with `onClose(() => store.close())`. Callbacks run in reverse order
 after the SDK server closes, including on errors. Pass `signal` to cancellable work to stop on disconnect.
-The caller owns listener startup and shutdown. By default each POST uses JSON responses with no session ID.
+The caller owns listener startup and shutdown. Without `sessions`, requests are independent.
 GET and DELETE return 405 unless GET is reserved for the application.
 
 Run `pnpm test` after building to exercise a standalone service with the SDK client.
 
-## Stateful service
+## Stateful service for legacy clients
 
 Add `sessions` to keep one SDK server and transport alive across requests. This example
 assumes an existing ApiCore listener and a registered OAuth provider for the specified resource.
@@ -75,7 +96,7 @@ const endpoint = attachMcp(api, {
 ```
 
 The factory runs at initialization. Its identity and headers describe that request.
-For current bearer details use the SDK handler's `extra.authInfo`. Never log the bearer value.
+For current bearer details use the SDK handler's `ctx.http?.authInfo`. Never log the bearer value.
 The factory's `signal` and `onClose` last for the session. One disconnected SSE stream
 leaves the session available for reconnect. DELETE, expiry, explicit closure and Fastify
 shutdown abort the session and release its resources.

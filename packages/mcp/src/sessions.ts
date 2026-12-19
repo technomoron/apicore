@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { EventStore } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import type { EventStore, McpServer } from '@modelcontextprotocol/server';
+import type { ServerResponse } from 'node:http';
 
 export interface SessionOptions {
 	maxSessions?: number;
@@ -38,6 +38,7 @@ function limits(options: SessionOptions) {
 
 /** One SDK instance per initialized connection. Neither credentials nor transports belong in a shared token store. */
 export class Sessions implements McpEndpoint {
+	private readonly exchanges = new Map<ServerResponse, Promise<void>>();
 	private readonly active = new Map<string, Session>();
 	private readonly counts = new Map<string, number>();
 	private readonly closing = new Set<Promise<void>>();
@@ -88,6 +89,17 @@ export class Sessions implements McpEndpoint {
 		done.catch(this.report).finally(() => this.closing.delete(done));
 	}
 
+	// A modern streaming call can outlive the listener without occupying a legacy session slot.
+	trackExchange(response: ServerResponse, resources: AsyncDisposableStack) {
+		const done = new Promise<void>((resolve) => {
+			resources.defer(() => {
+				this.exchanges.delete(response);
+				resolve();
+			});
+		});
+		this.exchanges.set(response, done);
+	}
+
 	async closeSession(id: string) {
 		await this.active.get(id)?.close();
 	}
@@ -95,7 +107,8 @@ export class Sessions implements McpEndpoint {
 	async close() {
 		this.stopped = true;
 		for (const session of this.active.values()) void session.close();
-		await Promise.allSettled(this.closing);
+		for (const response of this.exchanges.keys()) response.destroy();
+		await Promise.allSettled([...this.closing, ...this.exchanges.values()]);
 	}
 }
 
@@ -103,7 +116,7 @@ export class Session {
 	readonly id = randomUUID();
 	readonly controller = new AbortController();
 	readonly resources = new AsyncDisposableStack();
-	readonly transport: StreamableHTTPServerTransport;
+	readonly transport: NodeStreamableHTTPServerTransport;
 	ready = false;
 	private readonly expires: number;
 	private timer?: NodeJS.Timeout;
@@ -115,7 +128,7 @@ export class Session {
 		private readonly pool: Sessions
 	) {
 		this.expires = Date.now() + pool.settings.maxLifetimeMs;
-		this.transport = new StreamableHTTPServerTransport({
+		this.transport = new NodeStreamableHTTPServerTransport({
 			sessionIdGenerator: () => this.id,
 			eventStore: pool.options.createEventStore?.(this.id),
 			onsessioninitialized: () => {

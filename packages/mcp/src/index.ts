@@ -1,17 +1,18 @@
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
+import { NodeStreamableHTTPServerTransport, toWebRequest, toNodeHandler } from '@modelcontextprotocol/node';
+import { createMcpHandler, isInitializeRequest, isLegacyRequest } from '@modelcontextprotocol/server';
 
 import { Sessions } from './sessions.js';
 
 import type { McpEndpoint, SessionOptions } from './sessions.js';
-import type { AuthInfo } from '@modelcontextprotocol/sdk/server/auth/types.js';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { AuthInfo, McpServer } from '@modelcontextprotocol/server';
 import type { ApiServer, OAuthAccessToken, OAuthAuthorizationServer } from '@technomoron/apicore-server';
 import type { IncomingHttpHeaders, ServerResponse } from 'node:http';
 
 export type { McpEndpoint, SessionOptions } from './sessions.js';
 
 export interface McpRequest {
+	/** Modern calls use one SDK server per exchange, even on a session-enabled endpoint. */
+	era: 'legacy' | 'modern';
 	headers: IncomingHttpHeaders;
 	sessionId?: string;
 	signal: AbortSignal;
@@ -138,7 +139,7 @@ function watchStream(
 	schedule();
 }
 
-/** Attach Streamable HTTP. Omit sessions for independent JSON requests. */
+/** Attach Streamable HTTP. Sessions apply only to handshake-based clients. */
 export function attachMcp(api: ApiServer, options: McpRouteOptions): McpEndpoint {
 	const { endpoint } = options;
 	const metadataPath = '/.well-known/oauth-protected-resource' + (endpoint === '/' ? '' : endpoint);
@@ -164,9 +165,9 @@ export function attachMcp(api: ApiServer, options: McpRouteOptions): McpEndpoint
 				}
 				return reply.code(access.status).send(access.error ? { error: access.error } : undefined);
 			}
-			if (pool.stopped) return reply.code(503).send();
 			if (access.auth) Object.assign(request.raw, { auth: access.auth });
-			const serve = async (transport: StreamableHTTPServerTransport, controller?: AbortController) => {
+			// Stop waiting on a handler when its connection disappears.
+			const serve = async (send: () => Promise<void>, controller?: AbortController) => {
 				const disconnected = new Promise<void>((resolve) => {
 					reply.raw.once('close', () => {
 						if (!reply.raw.writableFinished) controller?.abort();
@@ -175,16 +176,21 @@ export function attachMcp(api: ApiServer, options: McpRouteOptions): McpEndpoint
 				});
 				reply.hijack();
 				try {
-					await Promise.race([transport.handleRequest(request.raw, reply.raw, body), disconnected]);
+					await Promise.race([send(), disconnected]);
 				} catch (error) {
 					reply.raw.destroy();
 					throw error;
 				}
 			};
+			// Classify the envelope before consulting the legacy session pool, including malformed modern calls.
+			const modern = method === 'POST' && !(await isLegacyRequest(await toWebRequest(request.raw, body), body));
+			if (reply.raw.destroyed) return;
+			if (pool.stopped) return reply.code(503).send();
+			const stateful = options.sessions && !modern;
 			const id = headers['mcp-session-id'];
 			const fail = (status: number, message: string) =>
 				reply.code(status).send({ jsonrpc: '2.0', id: null, error: { code: -32000, message } });
-			if (options.sessions) {
+			if (stateful) {
 				if (id !== undefined) {
 					const existing = typeof id === 'string' && pool.find(id, access.owner);
 					if (!existing) return fail(404, 'Session not found');
@@ -193,18 +199,20 @@ export function attachMcp(api: ApiServer, options: McpRouteOptions): McpEndpoint
 						watchStream(reply.raw, access, pool.settings.revalidateMs, () =>
 							authenticate(options, headers)
 						);
-					await serve(existing.transport);
+					await serve(() => existing.transport.handleRequest(request.raw, reply.raw, body));
 					return;
 				}
 				if (method !== 'POST' || !isInitializeRequest(body)) return fail(400, 'Mcp-Session-Id required');
 			}
-			const session = options.sessions ? pool.open(access.owner) : undefined;
-			if (options.sessions && !session) return fail(503, 'Session capacity reached');
+			const session = stateful ? pool.open(access.owner) : undefined;
+			if (stateful && !session) return fail(503, 'Session capacity reached');
 			const resources = session?.resources ?? new AsyncDisposableStack();
 			const controller = session?.controller ?? new AbortController();
+			if (modern) pool.trackExchange(reply.raw, resources);
 			let keep = false;
 			try {
 				const server = access.create({
+					era: modern ? 'modern' : 'legacy',
 					headers,
 					sessionId: session?.id,
 					signal: controller.signal,
@@ -212,14 +220,25 @@ export function attachMcp(api: ApiServer, options: McpRouteOptions): McpEndpoint
 				});
 				if ('status' in server)
 					return reply.code(server.status).send(server.error ? { error: server.error } : undefined);
-				if (session) {
+				// The SDK may reject a malformed exchange before attaching a transport.
+				if (!session) resources.defer(() => server.close());
+				if (modern) {
+					// Isolate the SDK event bus and request capabilities from every other principal.
+					const handler = createMcpHandler(() => server, { legacy: 'reject' });
+					resources.defer(() => handler.close());
+					if (options.sessions || access.auth)
+						watchStream(reply.raw, access, pool.settings.revalidateMs, () =>
+							authenticate(options, headers)
+						);
+					const send = toNodeHandler(handler);
+					await serve(() => send(request.raw, reply.raw, body), controller);
+				} else if (session) {
 					await session.connect(server);
 					if (reply.raw.destroyed || controller.signal.aborted) return;
-					await serve(session.transport, controller);
+					await serve(() => session.transport.handleRequest(request.raw, reply.raw, body), controller);
 					keep = session.ready && !controller.signal.aborted && reply.raw.statusCode < 300;
 				} else {
-					resources.defer(() => server.close());
-					const transport = new StreamableHTTPServerTransport({
+					const transport = new NodeStreamableHTTPServerTransport({
 						sessionIdGenerator: undefined,
 						enableJsonResponse: true
 					});
@@ -229,7 +248,8 @@ export function attachMcp(api: ApiServer, options: McpRouteOptions): McpEndpoint
 						await transport.close();
 						throw error;
 					}
-					if (!reply.raw.destroyed) await serve(transport, controller);
+					if (!reply.raw.destroyed)
+						await serve(() => transport.handleRequest(request.raw, reply.raw, body), controller);
 				}
 			} finally {
 				if (!session) await resources.disposeAsync();

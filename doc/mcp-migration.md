@@ -74,8 +74,7 @@ pnpm --filter @technomoron/agent-brain release:check
 
 Windows named pipes, external MySQL/PostgreSQL services, deployed TLS proxies, optional SSE
 event replay and live third-party agent forks were not tested. Tests used real SDK clients.
-The pinned SDK supports protocol versions through 2025-11-25. Track newer protocol support
-in [issue 16](https://github.com/technomoron/apicore/issues/16).
+The 0.1.0 candidate supported protocol versions through 2025-11-25. See the [MCP package documentation](../packages/mcp/README.md#protocol-versions) for current protocol support.
 
 ## Release and rollback
 

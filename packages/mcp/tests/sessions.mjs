@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 import { ApiServer, MemAuthStore, OAuthAuthorizationServer } from '@technomoron/apicore-server';
 
 const { attachMcp } = await import('@technomoron/apicore-mcp');
@@ -84,7 +84,7 @@ test(
 					closed.push(sessionId);
 				});
 				server.registerTool('increment', {}, async (extra) => {
-					assert.equal(extra.authInfo.extra.sub, claims.sub);
+					assert.equal(extra.http.authInfo.extra.sub, claims.sub);
 					return { content: [{ type: 'text', text: String(++count) }] };
 				});
 				return server;
