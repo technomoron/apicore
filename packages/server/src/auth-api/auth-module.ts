@@ -5,6 +5,7 @@ import { isoBase64URL } from '@simplewebauthn/server/helpers';
 import { ApiError, type ApiCookieOptions, type ApiRequest, type ApiRoute, type ApiServer } from '../apicore-server.js';
 import { buildAuthCookieOptions } from '../auth-cookie-options.js';
 import { emptyObjectSchema } from '../base/json-schema.js';
+import { matchesCodeIssuer } from '../oauth/base.js';
 
 import { BaseAuthModule, type AuthProviderModule } from './module.js';
 import {
@@ -1511,8 +1512,9 @@ export default class AuthModule<UserEntity, PublicUser>
 
 		this.assertRedirectUriAllowed(client, redirectUri);
 
-		const record = await consumeAuthCode(code, client.clientId);
-		if (!record) {
+		const record = await consumeAuthCode(code, client.clientId, null);
+		// Older custom adapters may ignore the issuer filter.
+		if (!record || !matchesCodeIssuer(record, null)) {
 			throw new ApiError({
 				code: 400,
 				message: 'Invalid or expired authorization code'

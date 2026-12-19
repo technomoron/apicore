@@ -55,6 +55,29 @@ export function runOAuthStoreSuite(label: string, factory: StoreFactory): void {
 		}
 	});
 
+	it(`${label} - leaves mismatched codes available to the issuing endpoint`, async () => {
+		const { store, cleanup } = await factory();
+		try {
+			const { clientId } = await store.createClient(sampleClient());
+			const issuer = 'https://auth.example.com';
+			const code = { clientId, userId: 1, expiresAt: new Date(Date.now() + 60_000) };
+			await store.createAuthCode({ ...code, code: 'standard', metadata: { oauthIssuer: issuer } });
+			expect(await store.consumeAuthCode('standard', clientId, null)).toBeNull();
+			expect(await store.consumeAuthCode('standard', clientId, 'https://other.example.com')).toBeNull();
+			expect(await store.consumeAuthCode('standard', clientId, issuer)).not.toBeNull();
+			expect(await store.consumeAuthCode('standard', clientId, issuer)).toBeNull();
+
+			await store.createAuthCode({ ...code, code: 'legacy', metadata: { note: 'custom' } });
+			expect(await store.consumeAuthCode('legacy', clientId, issuer)).toBeNull();
+			expect(await store.consumeAuthCode('legacy', clientId, null)).not.toBeNull();
+
+			await store.createAuthCode({ ...code, code: 'partial', metadata: { oauthResources: [] } });
+			expect(await store.consumeAuthCode('partial', clientId, null)).toBeNull();
+		} finally {
+			await cleanup?.();
+		}
+	});
+
 	it(`${label} - does not consume expired authorization codes`, async () => {
 		const { store, cleanup } = await factory();
 		try {

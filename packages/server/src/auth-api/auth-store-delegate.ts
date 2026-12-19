@@ -99,8 +99,9 @@ export abstract class AuthStoreDelegate<UserAttributes, PublicUserShape> impleme
 		return this.adapter.createAuthCode(request);
 	}
 
-	public async consumeAuthCode(code: string, clientId: string): Promise<AuthCodeData | null> {
-		return this.adapter.consumeAuthCode?.(code, clientId) ?? null;
+	// Forward the issuer filter to the configured adapter.
+	public async consumeAuthCode(code: string, clientId: string, issuer?: string | null): Promise<AuthCodeData | null> {
+		return this.adapter.consumeAuthCode?.(code, clientId, issuer) ?? null;
 	}
 
 	public async canImpersonate(params: {

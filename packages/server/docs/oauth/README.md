@@ -6,6 +6,8 @@
 
 Configure an auth adapter that implements OAuth client and authorization-code storage. `MemAuthStore` includes an in-memory OAuth store; `SqlAuthStore` and `SequelizeOAuthStore` provide persistent options.
 
+The JSON and standard OAuth endpoints can share a store. Custom adapters must preserve code metadata and check `consumeAuthCode(code, clientId, issuer)` before deleting a code. A string requires an exact `metadata.oauthIssuer` match. A null issuer selects JSON codes with neither `oauthIssuer` nor `oauthResources`. Omitting the argument leaves direct store calls unfiltered by issuer.
+
 The following routes mount when the required storage methods are available:
 
 | Method and path | Authentication | Purpose |
