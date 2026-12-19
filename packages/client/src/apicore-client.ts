@@ -155,6 +155,7 @@ export interface ApiClientConfig {
 	/** Optional request signer. */
 	signer?: RequestSigner | null;
 	timeout?: number;
+	/** Timeout retries for GET, PUT and DELETE. Defaults to one. */
 	maxRetries?: number;
 	debug?: boolean;
 	enableTokens?: boolean;
@@ -736,8 +737,9 @@ class ApiClient {
 		});
 	}
 
-	private shouldRetryTimeout(error: unknown, timeoutRetryCount: number): boolean {
-		return error instanceof ApiResponse && error.code === 504 && timeoutRetryCount < this.maxRetries;
+	// Only retry idempotent methods because the server may have processed a timed-out request.
+	private timeoutRetryLimit(method = 'GET'): number {
+		return ['GET', 'PUT', 'DELETE'].includes(method.toUpperCase()) ? this.maxRetries : 0;
 	}
 
 	private logTimeoutRetry(timeoutRetryCount: number): void {
@@ -776,7 +778,9 @@ class ApiClient {
 		};
 	}
 
+	// Keep timeout retries separate from the single retry after authentication refresh.
 	private async fetchWithRetry<T>(url: string, init: RequestInit = {}): Promise<ApiResponse<T>> {
+		const retryLimit = this.timeoutRetryLimit(init.method);
 		let allowAuthRetry = true;
 		let timeoutRetryCount = 0;
 		while (true) {
@@ -788,7 +792,7 @@ class ApiClient {
 				timeoutRetryCount = 0;
 				allowAuthRetry = false;
 			} catch (err: unknown) {
-				if (this.shouldRetryTimeout(err, timeoutRetryCount)) {
+				if (err instanceof ApiResponse && err.code === 504 && timeoutRetryCount < retryLimit) {
 					this.logTimeoutRetry(timeoutRetryCount);
 					timeoutRetryCount += 1;
 				} else {
@@ -853,12 +857,13 @@ class ApiClient {
 		}
 	}
 
+	// Log the effective retry limit and sanitized request body.
 	private logRequest(method: string, url: string, body: SerializableBody | undefined, options: RequestInit): void {
 		if (!this.debug) {
 			return;
 		}
 		console.log(
-			`Making ${method} request to: ${url} (timeout: ${this.timeoutMs}ms, max retries: ${this.maxRetries})`
+			`Making ${method} request to: ${url} (timeout: ${this.timeoutMs}ms, max retries: ${this.timeoutRetryLimit(method)})`
 		);
 		if (body !== undefined) {
 			console.log('Request body:', this.debugRequestBody(options.body));

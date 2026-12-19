@@ -475,7 +475,7 @@ test('401 triggers refresh once when refresh token exists, then retries original
 	}
 });
 
-test('auth refresh retries the request when timeout retries are disabled', async () => {
+test.each(['GET', 'POST'] as const)('auth refresh retries %s when timeout retries are disabled', async (method) => {
 	const realFetch = globalThis.fetch;
 	let requestCount = 0;
 	let refreshCount = 0;
@@ -527,7 +527,7 @@ test('auth refresh retries the request when timeout retries are disabled', async
 		client.set_access_token('old-access');
 		client.set_refresh_token('old-refresh');
 
-		const response = await client.get('/api/v1/test');
+		const response = await client.request(method, '/api/v1/test');
 
 		expect(response.success).toBe(true);
 		expect(requestCount).toBe(2);
@@ -649,7 +649,29 @@ test('401 after refresh does not attempt a second refresh', async () => {
 	}
 });
 
-test('timeout (AbortError) retries up to maxRetries', async () => {
+test.each([undefined, 3])('does not replay a timed-out POST with maxRetries %s', async (maxRetries) => {
+	const fetch = vi
+		.spyOn(globalThis, 'fetch')
+		.mockImplementationOnce(async (_input, init) => {
+			const signal = init!.signal!;
+			return new Promise<Response>((_, reject) => {
+				signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+			});
+		})
+		.mockResolvedValue(Response.json({ success: true, code: 200 }));
+
+	try {
+		const client = new ApiClient('https://example.test', { timeout: 10, maxRetries });
+		const response = await client.post('/transfer', { amount: 100 });
+
+		expect(fetch).toHaveBeenCalledTimes(1);
+		expect(response).toMatchObject({ success: false, code: 504 });
+	} finally {
+		fetch.mockRestore();
+	}
+});
+
+test.each(['GET', 'PUT', 'DELETE'] as const)('%s retries a timeout up to maxRetries', async (method) => {
 	const realFetch = globalThis.fetch;
 	let callCount = 0;
 
@@ -676,7 +698,7 @@ test('timeout (AbortError) retries up to maxRetries', async () => {
 			maxRetries: 1,
 			enableTokens: false
 		});
-		const r = await client.get('/api/v1/test');
+		const r = await client.request(method, '/api/v1/test');
 		expect(r.success).toBe(true);
 		expect(callCount).toBe(2);
 	} finally {

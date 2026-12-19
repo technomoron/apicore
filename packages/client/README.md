@@ -73,7 +73,9 @@ await client.logout();
 
 Access and refresh tokens are held in memory by default. Override the token getter and setter methods in a subclass when tokens must be stored elsewhere. Logout always clears local credentials, including when the server is unavailable or returns an invalid response.
 
-When a request receives HTTP 401 and a refresh token is available, the client performs at most one refresh and retries the original request. This authentication retry is separate from `maxRetries`, which applies to timeouts.
+When a request receives HTTP 401 and a refresh token is available, the client performs at most one refresh and retries the original request. This authentication retry is independent of `maxRetries`.
+
+`maxRetries` controls timeout retries for GET, PUT and DELETE (default 1). A timed-out POST returns code 504 without retrying. Check whether the server processed it before submitting it again.
 
 ## API keys
 

@@ -3,6 +3,7 @@
 Unreleased
 ----------
 
+* Stop automatically retrying timed-out POST requests.
 * Preserve JSON types, array order and empty containers in request signatures. Upgrade both ends together for signed JSON requests.
 
 v1.0.1 (2026-12-18)
