@@ -1,6 +1,6 @@
 import { DataTypes, Model, type Optional, type Sequelize } from 'sequelize';
 
-import { integerIdType, tableOptions } from '../sequelize-utils.js';
+import { applyTablePrefix, integerIdType, tableOptions } from '../sequelize-utils.js';
 
 export { integerIdType, tableOptions } from '../sequelize-utils.js';
 
@@ -32,11 +32,13 @@ export class OAuthClientModel
 	declare first_party: boolean;
 }
 
+// Bind a fresh OAuthClientModel subclass to this connection and table prefix.
 export function initOAuthClientModel(
 	sequelize: Sequelize,
 	options: { tablePrefix?: string } = {}
 ): typeof OAuthClientModel {
-	OAuthClientModel.init(
+	class StoreOAuthClientModel extends OAuthClientModel {}
+	return StoreOAuthClientModel.init(
 		{
 			client_id: {
 				type: DataTypes.STRING(128),
@@ -76,12 +78,11 @@ export function initOAuthClientModel(
 		},
 		{
 			...tableOptions(sequelize, 'oauth_clients', options.tablePrefix, {
+				modelName: applyTablePrefix(options.tablePrefix, OAuthClientModel.name),
 				timestamps: false
 			})
 		}
 	);
-
-	return OAuthClientModel;
 }
 
 export interface OAuthCodeAttributes {
@@ -116,13 +117,15 @@ export class OAuthCodeModel
 	declare metadata: string | null;
 }
 
+// Bind a fresh OAuthCodeModel subclass to this connection and table prefix.
 export function initOAuthCodeModel(
 	sequelize: Sequelize,
 	options: { tablePrefix?: string } = {}
 ): typeof OAuthCodeModel {
 	const idType = integerIdType(sequelize);
 
-	OAuthCodeModel.init(
+	class StoreOAuthCodeModel extends OAuthCodeModel {}
+	return StoreOAuthCodeModel.init(
 		{
 			code: {
 				type: DataTypes.STRING(128),
@@ -156,10 +159,9 @@ export function initOAuthCodeModel(
 		},
 		{
 			...tableOptions(sequelize, 'oauth_codes', options.tablePrefix, {
+				modelName: applyTablePrefix(options.tablePrefix, OAuthCodeModel.name),
 				timestamps: false
 			})
 		}
 	);
-
-	return OAuthCodeModel;
 }

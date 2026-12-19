@@ -44,13 +44,15 @@ export class PasskeyChallengeModel extends Model<
 	declare updatedAt?: Date;
 }
 
+// Bind a fresh PasskeyCredentialModel subclass to this connection and table prefix.
 export function initPasskeyCredentialModel(
 	sequelize: Sequelize,
 	options: { tablePrefix?: string } = {}
 ): ModelStatic<PasskeyCredentialModel> {
 	const idType = integerIdType(sequelize);
 
-	return PasskeyCredentialModel.init(
+	class StorePasskeyCredentialModel extends PasskeyCredentialModel {}
+	return StorePasskeyCredentialModel.init(
 		{
 			credentialId: {
 				field: 'credential_id',
@@ -140,6 +142,7 @@ export function initPasskeyCredentialModel(
 		},
 		{
 			sequelize,
+			modelName: applyTablePrefix(options.tablePrefix, PasskeyCredentialModel.name),
 			tableName: applyTablePrefix(options.tablePrefix, 'passkey_credentials'),
 			timestamps: true,
 			underscored: true
@@ -147,13 +150,15 @@ export function initPasskeyCredentialModel(
 	);
 }
 
+// Bind a fresh PasskeyChallengeModel subclass to this connection and table prefix.
 export function initPasskeyChallengeModel(
 	sequelize: Sequelize,
 	options: { tablePrefix?: string } = {}
 ): ModelStatic<PasskeyChallengeModel> {
 	const idType = integerIdType(sequelize);
 
-	return PasskeyChallengeModel.init(
+	class StorePasskeyChallengeModel extends PasskeyChallengeModel {}
+	return StorePasskeyChallengeModel.init(
 		{
 			challenge: {
 				type: DataTypes.STRING(255),
@@ -181,6 +186,7 @@ export function initPasskeyChallengeModel(
 		},
 		{
 			sequelize,
+			modelName: applyTablePrefix(options.tablePrefix, PasskeyChallengeModel.name),
 			tableName: applyTablePrefix(options.tablePrefix, 'passkey_challenges'),
 			timestamps: true,
 			underscored: true,

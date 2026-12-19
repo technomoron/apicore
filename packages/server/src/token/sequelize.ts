@@ -11,6 +11,7 @@ import {
 
 import { normalizeStringUserId } from '../auth-api/user-id.js';
 import {
+	applyTablePrefix,
 	decodeStringArray,
 	encodeStringArray,
 	integerIdType,
@@ -96,8 +97,10 @@ const TOKEN_QUERY_FIELDS: Array<
 export type TokenAttributes = InferAttributes<TokenModel>;
 export type TokenCreationAttributes = InferCreationAttributes<TokenModel>;
 
+// Bind a fresh TokenModel subclass to this connection and table prefix.
 function initTokenModel(sequelize: Sequelize, options: { tablePrefix?: string } = {}): typeof TokenModel {
-	TokenModel.init(
+	class StoreTokenModel extends TokenModel {}
+	return StoreTokenModel.init(
 		{
 			token_id: {
 				type: integerIdType(sequelize),
@@ -204,12 +207,11 @@ function initTokenModel(sequelize: Sequelize, options: { tablePrefix?: string } 
 		},
 		{
 			...tableOptions(sequelize, 'jwttokens', options.tablePrefix, {
+				modelName: applyTablePrefix(options.tablePrefix, TokenModel.name),
 				timestamps: false
 			})
 		}
 	);
-
-	return TokenModel;
 }
 
 export interface SequelizeTokenStoreOptions {

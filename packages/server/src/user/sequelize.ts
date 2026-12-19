@@ -12,7 +12,7 @@ import {
 } from 'sequelize';
 
 import { normalizeNumericUserId } from '../auth-api/user-id.js';
-import { integerIdType, tableOptions } from '../sequelize-utils.js';
+import { applyTablePrefix, integerIdType, tableOptions } from '../sequelize-utils.js';
 
 import { UserStore } from './base.js';
 
@@ -32,10 +32,12 @@ export class AuthUserModel
 export type AuthUserAttributes = InferAttributes<AuthUserModel>;
 export type AuthUserCreationAttributes = InferCreationAttributes<AuthUserModel>;
 
+// Bind a fresh AuthUserModel subclass to this connection and table prefix.
 export function initAuthUserModel(sequelize: Sequelize, options: { tablePrefix?: string } = {}): typeof AuthUserModel {
 	const idType = integerIdType(sequelize);
 
-	AuthUserModel.init(
+	class StoreAuthUserModel extends AuthUserModel {}
+	return StoreAuthUserModel.init(
 		{
 			user_id: {
 				type: idType,
@@ -60,12 +62,11 @@ export function initAuthUserModel(sequelize: Sequelize, options: { tablePrefix?:
 		},
 		{
 			...tableOptions(sequelize, 'users', options.tablePrefix, {
+				modelName: applyTablePrefix(options.tablePrefix, AuthUserModel.name),
 				timestamps: false
 			})
 		}
 	);
-
-	return AuthUserModel;
 }
 
 export type GenericUserModel = Model<Record<string, unknown>, Record<string, unknown>>;
