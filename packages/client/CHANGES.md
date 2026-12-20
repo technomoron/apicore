@@ -3,6 +3,7 @@
 Unreleased
 ----------
 
+* Keep repeated query and form values in request order when signing. Upgrade both ends together if you use repeated fields.
 * Redact credentials from login and logout response headers in debug logs.
 * Stop automatically retrying timed-out POST requests.
 * Preserve JSON types, array order and empty containers in request signatures. Upgrade both ends together for signed JSON requests.

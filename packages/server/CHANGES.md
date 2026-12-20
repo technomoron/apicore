@@ -3,6 +3,7 @@
 Unreleased
 ----------
 
+* Keep repeated query and form values in request order when signing. Upgrade both ends together if you use repeated fields.
 * Limit each client address, or IPv6 /64, to 20 pending OAuth login forms by default.
 * Cap refresh lifetimes and set auth cookie Max-Age in seconds.
 * **Breaking** Replace `getUser()` with `getUserById()` and `getUserByLoginOrEmail()`. Replace `findUser()` with `findById()` and `findByLoginOrEmail()`.

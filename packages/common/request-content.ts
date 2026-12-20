@@ -14,13 +14,10 @@ function stableJson(value: unknown, excludedNames?: ReadonlySet<string>): string
 	return `{${fields.join(',')}}`;
 }
 
-// Preserve the existing query and form encoding, including repeated fields.
+// Sort by name only. The stable sort keeps repeated values in request order.
 function canonicalParameters(params: URLSearchParams, excludedNames: ReadonlySet<string>): string {
 	const entries = [...params.entries()].filter(([name]) => !excludedNames.has(name));
-	entries.sort(
-		([leftKey, leftValue], [rightKey, rightValue]) =>
-			compareText(leftKey, rightKey) || compareText(leftValue, rightValue)
-	);
+	entries.sort(([left], [right]) => compareText(left, right));
 	return new URLSearchParams(entries).toString();
 }
 

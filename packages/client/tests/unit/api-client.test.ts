@@ -1003,7 +1003,7 @@ test('invalid JSON response yields ApiResponse error with HTTP status code', asy
 	}
 });
 
-test('signs sorted query parameters and JSON object keys with the configured shared secret', async () => {
+test('signs sorted query names and JSON object keys with the configured shared secret', async () => {
 	const realFetch = globalThis.fetch;
 	let capturedHeaders = new Headers();
 	(globalThis as unknown as { fetch: unknown }).fetch = async (_input: unknown, init: RequestInit) => {
@@ -1020,7 +1020,7 @@ test('signs sorted query parameters and JSON object keys with the configured sha
 
 		const timestamp = capturedHeaders.get('x-apicore-timestamp');
 		expect(timestamp).toMatch(/^\d+$/);
-		const content = `POST\n/api/items\n${timestamp}\na=1&a=3&z=9\njson:{"a":"2","z":"2"}`;
+		const content = `POST\n/api/items\n${timestamp}\na=3&a=1&z=9\njson:{"a":"2","z":"2"}`;
 		const expected = createHmac('sha256', 'shared-request-secret').update(content).digest('hex');
 		expect(capturedHeaders.get('x-apicore-signature')).toBe(expected);
 		expect(client.getConfig().signer).toBeUndefined();

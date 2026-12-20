@@ -98,11 +98,13 @@ const client = new ApiClient('https://api.example.com', {
 });
 ```
 
+Use a shared secret only in trusted clients that can keep it private. The client joins the uppercase method, URL pathname, Unix timestamp in seconds, canonical query and canonical body with LF characters. Empty sections keep their place. It computes HMAC-SHA256 over the UTF-8 text and sends the result as lowercase hexadecimal. The server checks the timestamp and recomputes the signature with the same secret.
+
 The signature defaults to `X-ApiCore-Signature` with a Unix timestamp in `X-ApiCore-Timestamp`. Set `in: 'parameter'` to put both values in the query string for GET and DELETE, or in the JSON/form body for other methods. `signature` and `timestamp` customize their names.
 
 JSON signatures use `json:` followed by compact JSON with recursively sorted object keys. Array order, scalar types and empty containers are preserved. Update the client and server together for signed JSON requests.
 
-Query strings and URL-encoded forms retain their existing name and value sorting. Signed requests support string and `URLSearchParams` bodies. Multipart bodies return a client-side 400 response without making a request.
+Query strings and URL-encoded forms are sorted by name. Repeated values keep their order. Upgrade both ends together when using repeated fields. `Content-Type` guides parsing and is excluded from the signature. Signed requests support string and `URLSearchParams` bodies. Multipart bodies return a client-side 400 response without making a request.
 
 ## Multipart requests
 

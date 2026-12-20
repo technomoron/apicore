@@ -54,7 +54,7 @@ Object schemas for bodies, query strings, and path parameters default to `additi
 
 `req` selects the authorization class. The base server allows `any` and requires `tokenData.role === 'admin'` for `admin`. Applications can override `authorize()` to use their own roles and permissions.
 
-Set the server `signer` to require signed requests by default on routes mounted through `api()`. `HmacSigner` provides shared-secret HMAC-SHA256 signing. Modules and routes can override the default signer or set `signer: false` for an unsigned exception. Signatures use headers by default and can instead use query or body parameters. Query and top-level body parameters are kept separate and sorted by name and content before signing.
+Set the server `signer` to require signed requests by default on routes mounted through `api()`. `HmacSigner` provides shared-secret HMAC-SHA256 signing. Modules and routes can override the default signer or set `signer: false` for an unsigned exception. Signatures use headers by default and can instead use query or body parameters. The signer keeps the query and body separate and preserves the order of repeated values. See [how signing works](../configuration.md#how-signing-works) for the exact format and a worked example.
 
 For outbound calls, `rawRequest()` wraps native `fetch` with arbitrary headers, JSON body serialization, and an optional signer:
 

@@ -54,20 +54,26 @@ class SplitSigningModule extends ApiModule<TestServer> {
 }
 
 describe('shared-secret request signing', () => {
-	it('sorts query values and JSON object keys while preserving array order', () => {
+	it('matches the signing example in the configuration guide', async () => {
+		const signer = new HmacSigner({ secret: 'example-secret' });
+		const signed = await signer.sign('POST', '/items?b=2&a=3&a=1', { c: 'hello world' }, '1723377600');
+		expect(signed.signature).toBe('af849857da99da7e6b3cffe8c5405fd90bb21f3447a21b132d8a20e1fbbb3f95');
+	});
+
+	it('sorts query names and JSON object keys while preserving value and array order', () => {
 		expect(
 			canonicalRequestParameters('/api/example/patchable?z=9&a=3&a=1', {
 				z: '2',
 				a: ['4', '2']
 			})
-		).toEqual({ query: 'a=1&a=3&z=9', body: 'json:{"a":["4","2"],"z":"2"}' });
+		).toEqual({ query: 'a=3&a=1&z=9', body: 'json:{"a":["4","2"],"z":"2"}' });
 	});
 
 	it('distinguishes JSON from form fields and preserves nested credential names', () => {
 		const excluded = new Set(['sig']);
 		const body = { sig: 'omit', data: { sig: 'keep', a: [null, {}, []] } };
 		expect(canonicalRequestParameters('/', body, excluded).body).toBe('json:{"data":{"a":[null,{},[]],"sig":"keep"}}');
-		expect(canonicalRequestParameters('/', new URLSearchParams('a=3&a=1&sig=omit'), excluded).body).toBe('a=1&a=3');
+		expect(canonicalRequestParameters('/', new URLSearchParams('a=3&sig=omit&a=1'), excluded).body).toBe('a=3&a=1');
 		expect(canonicalRequestParameters('/', '{"a":"1"}').body).toBe('json:{"a":"1"}');
 		expect(canonicalRequestParameters('/', 'a=1').body).toBe('a=1');
 	});
@@ -87,6 +93,28 @@ describe('shared-secret request signing', () => {
 			.set(signedHeaders('PATCH', url, body))
 			.send({ ...body, ...changes });
 		expect(response.status).toBe(401);
+	});
+
+	it('rejects reordered repeated query values', async () => {
+		const server = createServer({ signer: new HmacSigner({ secret }) });
+		const signedUrl = '/api/example/patchable?step=credit&step=debit';
+		const response = await request(server.app)
+			.patch('/api/example/patchable?step=debit&step=credit')
+			.set(signedHeaders('PATCH', signedUrl, {}))
+			.send({});
+
+		expect(response.status).toBe(401);
+	});
+
+	it('rejects reordered repeated form values', async () => {
+		const signer = new HmacSigner({ secret });
+		const headers = new Headers({ 'content-type': 'application/x-www-form-urlencoded' });
+		await signer.apply(new URL('https://api.test/items'), 'POST', 'step=credit&step=debit', headers);
+		const verify = (step: string[]) =>
+			signer.verify({ method: 'POST', url: '/items', headers: Object.fromEntries(headers), body: { step } });
+
+		await expect(verify(['credit', 'debit'])).resolves.toBeUndefined();
+		await expect(verify(['debit', 'credit'])).rejects.toThrow('Request signature is invalid');
 	});
 
 	it('accepts a valid signature regardless of parameter order', async () => {

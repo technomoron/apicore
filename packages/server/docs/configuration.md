@@ -127,19 +127,44 @@ Shared secrets belong in trusted server-to-server clients, not browser code. Use
 
 `in` defaults to `header` and can be changed to `parameter`. Parameter transport uses the query string for GET and DELETE, and the top-level JSON or URL-encoded body for other methods. Signature and timestamp fields are removed from query and body before validation, hashing, and handlers.
 
-Query strings and URL-encoded forms use separate sections sorted by name and then value in UTF-16 code-unit order. Repeated values remain separate. `URLSearchParams` encodes spaces as `+`.
+### How signing works
 
-The JSON body section starts with `json:` followed by compact JSON. Sort object keys recursively in UTF-16 code-unit order. Preserve array order, scalar types and empty containers. An absent body leaves the section empty. Update both ends of a signed JSON connection together. Earlier versions signed JSON as form fields.
+The client and server share a secret. The client builds a canonical string from five fields, joined with a single LF (`\n`) between fields. Keep empty fields. For example, a GET with no query or body ends with two LF characters after the timestamp.
 
-The input is `METHOD\npath\ntimestamp\nqueryParams\nbody`. For example, `POST /items?b=2&a=1` with `{"c":"hello world"}` signs the following text.
+1. Uppercase HTTP method.
+2. URL pathname as sent to the API, including the leading slash and any route prefix. Exclude the scheme, host, query and fragment.
+3. Unix timestamp in whole seconds, written in decimal.
+4. Canonical query string without the leading `?`.
+5. Canonical body, or an empty string when absent.
+
+For the query and URL-encoded forms, sort decoded names in UTF-16 code-unit order. Keep repeated values in their original order. Encode each section separately with `URLSearchParams`, which writes spaces as `+`. For JSON, prefix compact JSON with `json:`. Sort object keys recursively in UTF-16 code-unit order and preserve array order, scalar types and empty containers. Only the top-level credential fields are excluded.
+
+The client computes HMAC-SHA256 using the UTF-8 bytes of the secret and the canonical string. It sends the digest as lowercase hexadecimal. The server checks the timestamp against its clock, rebuilds the string and compares signatures in constant time. Missing, expired or invalid credentials return HTTP 401.
+
+`Content-Type` guides decoding and is excluded from the signature. A proxy can change a header without affecting verification if the canonical fields stay the same. Configure each endpoint to accept the intended body formats and validate the decoded parameters.
+
+### Worked example
+
+For `POST /items?b=2&a=3&a=1` with the JSON body `{"c":"hello world"}` and timestamp `1723377600`, sign these five lines with no newline after the closing brace.
 
 ```text
 POST
 /items
 1723377600
-a=1&b=2
+a=3&a=1&b=2
 json:{"c":"hello world"}
 ```
+
+With the example secret `example-secret`, the headers are
+
+```http
+X-ApiCore-Timestamp: 1723377600
+X-ApiCore-Signature: af849857da99da7e6b3cffe8c5405fd90bb21f3447a21b132d8a20e1fbbb3f95
+```
+
+Use this fixed timestamp only to check an implementation offline. Generate a current timestamp and a fresh signature for live calls. Upgrade both ends together for signed JSON and repeated fields. Earlier versions encoded JSON as form fields and sorted repeated values.
+
+### Replay and customization
 
 An identical request can replay inside `maxAge` (300 seconds by default). Non-idempotent endpoints need their own nonce or idempotency-key storage. Parameter transport exposes GET/DELETE signatures to URL logs, so headers are preferred.
 
