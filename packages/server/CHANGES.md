@@ -3,6 +3,7 @@
 Unreleased
 ----------
 
+- Let new clients use OAuth password login when the attempt counters reach capacity, instead of refusing everyone.
 - Count an IPv6 /64 as one client in IP rate-limit policies and AuthModule rate limits.
 - Stop the legacy OAuth endpoints from turning an impersonation session into an ordinary session for the target, and from accepting another client's refresh token. Impersonation requests now ignore `clientId`.
 - Keep repeated query and form values in request order when signing. Upgrade both ends together if you use repeated fields.

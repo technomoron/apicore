@@ -230,3 +230,28 @@ it.each([1, false])('respects trustProxy=%s for OAuth login limits', async (trus
 		await api.fastify.close();
 	}
 });
+
+// Check that a full attempt map still serves new clients and keeps limiting known ones.
+it('keeps OAuth login open to new clients when the attempt map is full', async () => {
+	const api = new ApiServer({ authApi: false, trustProxy: 1 });
+	const login = new OAuthPasswordLogin(api, { issuer: 'https://auth.example/oauth', allow: () => true });
+	login.register();
+	const rates = (login as unknown as { rates: Map<string, { expires: number; count: number }> }).rates;
+	for (let i = 0; i < 10000; i++) rates.set('filler-' + i, { expires: Date.now() + 300000, count: 1 });
+	const attempt = (client: string) =>
+		api.fastify.inject({
+			method: 'POST',
+			url: '/oauth/login',
+			headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-forwarded-for': client },
+			payload: 'request=invalid'
+		});
+	try {
+		expect((await attempt('203.0.113.1')).statusCode).toBe(403);
+		expect(rates.size).toBe(10000);
+		expect(rates.has('filler-0')).toBe(false);
+		for (let i = 2; i <= 20; i++) await attempt('203.0.113.1');
+		expect((await attempt('203.0.113.1')).statusCode).toBe(429);
+	} finally {
+		await api.fastify.close();
+	}
+});

@@ -87,6 +87,17 @@ export class OAuthPasswordLogin {
 		return evict !== undefined && this.pending.delete(evict);
 	}
 
+	// Find a client's attempt counter; at capacity the oldest counter makes room instead of refusing everyone.
+	private attemptBucket(key: string): { expires: number; count: number } {
+		let rate = this.rates.get(key);
+		if (!rate) {
+			if (this.rates.size >= 10000) this.rates.delete(this.rates.keys().next().value as string);
+			rate = { expires: Date.now() + 300000, count: 0 };
+			this.rates.set(key, rate);
+		}
+		return rate;
+	}
+
 	private cleanup(): void {
 		for (const map of [this.pending, this.approvals, this.rates]) {
 			for (const [key, value] of map) if (value.expires <= Date.now()) map.delete(key);
@@ -206,11 +217,8 @@ ${
 				const origin = request.headers.origin;
 				if (origin && origin !== new URL(this.options.issuer).origin)
 					return reply.code(403).send('Invalid login origin');
-				const key = this.clientAddress(request);
-				const rate = this.rates.get(key) ?? { expires: Date.now() + 300000, count: 0 };
-				rate.count++;
-				this.rates.set(key, rate);
-				if (rate.count > 20 || this.rates.size > 10000) return reply.code(429).send('Too many login attempts');
+				const rate = this.attemptBucket(this.clientAddress(request));
+				if (++rate.count > 20) return reply.code(429).send('Too many login attempts');
 				const body = request.body;
 				if (
 					!(body instanceof URLSearchParams) ||
