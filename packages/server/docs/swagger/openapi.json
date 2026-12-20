@@ -790,6 +790,8 @@
 						"name": "ip",
 						"in": "query",
 						"required": false,
+						"deprecated": true,
+						"description": "Ignored. The server records the request address.",
 						"schema": {
 							"type": "string"
 						}
@@ -3102,7 +3104,9 @@
 					},
 					"ip": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"deprecated": true,
+						"description": "Ignored. The server records the request address."
 					},
 					"os": {
 						"type": "string",
@@ -3191,7 +3195,9 @@
 					},
 					"ip": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"deprecated": true,
+						"description": "Ignored. The server records the request address."
 					},
 					"os": {
 						"type": "string",
@@ -3351,7 +3357,9 @@
 					},
 					"ip": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"deprecated": true,
+						"description": "Ignored. The server records the request address."
 					},
 					"os": {
 						"type": "string",

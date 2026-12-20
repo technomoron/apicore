@@ -321,7 +321,7 @@ async function registerPasskeyViaApi(
 }
 
 describe('Passkey login via API endpoints', () => {
-	it('stores credential metadata from the registration verify request', async () => {
+	it('stores credential metadata from the registration verify request and IP from the connection', async () => {
 		const harness = await createHarness();
 		const metadata: PasskeyRegistrationMetadata = {
 			label: 'Work Mac',
@@ -342,7 +342,8 @@ describe('Passkey login via API endpoints', () => {
 		expect(credentials[0].createdBrowser).toBe('Chrome 123.0');
 		expect(credentials[0].createdOs).toBe('macOS 14.0');
 		expect(credentials[0].createdDevice).toBe('Mac');
-		expect(credentials[0].createdIp).toBe('203.0.113.20');
+		// The request address wins over a client-supplied IP.
+		expect(credentials[0].createdIp).toMatch(/127\.0\.0\.1$/);
 		expect(credentials[0].createdUserAgent).toBe('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0_0)');
 	});
 

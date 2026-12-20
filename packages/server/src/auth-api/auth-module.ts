@@ -109,7 +109,6 @@ interface ImpersonationMetadataBody extends Record<string, unknown> {
 	label?: unknown;
 	browser?: unknown;
 	device?: unknown;
-	ip?: unknown;
 	os?: unknown;
 	scope?: unknown;
 	loginType?: unknown;
@@ -174,7 +173,7 @@ interface OAuthTokenBody extends Record<string, unknown> {
 type TokenMetadata = Partial<Token> & { sessionCookie?: boolean };
 type TokenMetadataInput = Pick<
 	ImpersonationMetadataBody,
-	'domain' | 'fingerprint' | 'label' | 'browser' | 'device' | 'ip' | 'os'
+	'domain' | 'fingerprint' | 'label' | 'browser' | 'device' | 'os'
 >;
 
 interface TokenIssueOptions extends TokenMetadata {
@@ -705,6 +704,7 @@ export default class AuthModule<UserEntity, PublicUser>
 		};
 	}
 
+	// Read client-reported session details; the session IP always comes from the request.
 	private metadataFromBody(body: TokenMetadataInput): TokenIssueOptions {
 		return {
 			domain: toStringOrNull(body.domain) ?? undefined,
@@ -712,7 +712,6 @@ export default class AuthModule<UserEntity, PublicUser>
 			label: toStringOrNull(body.label) ?? undefined,
 			browser: toStringOrNull(body.browser) ?? undefined,
 			device: toStringOrNull(body.device) ?? undefined,
-			ip: toStringOrNull(body.ip) ?? undefined,
 			os: toStringOrNull(body.os) ?? undefined
 		};
 	}

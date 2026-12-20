@@ -152,7 +152,8 @@ describe('AuthModule integration', () => {
 			password: userInput.password,
 			label: 'Work laptop',
 			browser: 'Firefox',
-			device: 'desktop'
+			device: 'desktop',
+			ip: '203.0.113.9'
 		});
 
 		expect(loginResponse.status).toBe(200);
@@ -172,6 +173,8 @@ describe('AuthModule integration', () => {
 		expect(session.label).toBe('Work laptop');
 		expect(session.browser).toBe('Firefox');
 		expect(session.device).toBe('desktop');
+		// The session IP comes from the request, not the login body.
+		expect(session.ip).toMatch(/127\.0\.0\.1$/);
 		expect(session.tokenHint).toBe(`...${refreshToken.slice(-6)}`);
 		expect(session).not.toHaveProperty('refreshToken');
 		expect(session).not.toHaveProperty('accessToken');
