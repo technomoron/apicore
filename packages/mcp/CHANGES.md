@@ -1,8 +1,8 @@
 CHANGES
 ========
 
-Unreleased
-----------
+Version 0.2.0 (2026-12-20)
+--------------------------
 
 * Support MCP 2026-07-28 discovery and per-request capabilities alongside legacy Streamable HTTP sessions.
 * **Breaking** Use `@modelcontextprotocol/server@^2.6.0` for server factories and `ctx.http?.authInfo` in tool handlers.

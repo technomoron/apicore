@@ -1,6 +1,6 @@
 {
 	"name": "@technomoron/apicore-client",
-	"version": "1.0.1",
+	"version": "1.1.0",
 	"description": "HTTP client for apicore-server APIs",
 	"type": "module",
 	"main": "./dist/cjs/index.js",

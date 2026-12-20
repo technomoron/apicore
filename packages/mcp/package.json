@@ -1,6 +1,6 @@
 {
 	"name": "@technomoron/apicore-mcp",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "Stateless and stateful Streamable HTTP MCP routes for ApiCore",
 	"type": "module",
 	"main": "./dist/cjs/index.js",

@@ -1,7 +1,7 @@
 # Changes
 
-Unreleased
-----------
+v1.1.0 (2026-12-20)
+-------------------
 
 * Deprecate the `ip` login metadata field. The server now records the request address.
 * Keep repeated query and form values in request order when signing. Upgrade both ends together if you use repeated fields.
