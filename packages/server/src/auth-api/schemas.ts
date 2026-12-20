@@ -1,4 +1,5 @@
 import { type JsonSchema } from '../base/json-schema.js';
+import { TOKEN_METADATA_MAX_LENGTH as MAX } from '../token/limits.js';
 
 /**
  * JSON Schema definitions for auth module routes.
@@ -10,14 +11,18 @@ import { type JsonSchema } from '../base/json-schema.js';
 /*  Shared fragments                                                   */
 /* ------------------------------------------------------------------ */
 
+const sessionKeyProperties = {
+	domain: { type: 'string', maxLength: MAX.domain },
+	fingerprint: { type: 'string', maxLength: MAX.fingerprint },
+	label: { type: 'string', maxLength: MAX.label }
+} as const;
+
 const tokenMetadataProperties = {
-	domain: { type: 'string' },
-	fingerprint: { type: 'string' },
-	label: { type: 'string' },
-	browser: { type: 'string' },
-	device: { type: 'string' },
-	ip: { type: 'string' },
-	os: { type: 'string' }
+	...sessionKeyProperties,
+	browser: { type: 'string', maxLength: MAX.browser },
+	device: { type: 'string', maxLength: MAX.device },
+	ip: { type: 'string', maxLength: MAX.ip },
+	os: { type: 'string', maxLength: MAX.os }
 } as const;
 
 const keepSessionProperty = {
@@ -48,9 +53,7 @@ export const refreshBodySchema: JsonSchema = {
 	type: 'object',
 	properties: {
 		refreshToken: { type: 'string' },
-		domain: { type: 'string' },
-		fingerprint: { type: 'string' },
-		label: { type: 'string' },
+		...sessionKeyProperties,
 		...keepSessionProperty
 	},
 	additionalProperties: false

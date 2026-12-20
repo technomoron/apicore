@@ -190,6 +190,26 @@ describe('AuthModule integration', () => {
 		expect(denied.status).toBe(401);
 	});
 
+	it('rejects over-long login metadata and clips the parsed User-Agent', async () => {
+		const tooLong = await harness.agent
+			.post('/api/auth/v1/login')
+			.send({ login: userInput.login, password: userInput.password, domain: 'd'.repeat(65) });
+		expect(tooLong.status).toBe(400);
+
+		const loginResponse = await harness.agent
+			.post('/api/auth/v1/login')
+			.set('User-Agent', `Mozilla/5.0 (Windows NT 10.0) Firefox/${'1.'.repeat(100)}0`)
+			.send({ login: userInput.login, password: userInput.password });
+		expect(loginResponse.status).toBe(200);
+
+		const sessions = await harness.agent
+			.get('/api/auth/v1/me/sessions')
+			.set('authorization', `Bearer ${loginResponse.body.data.accessToken as string}`);
+		const session = sessions.body.data.sessions[0];
+		expect(session.browser).toMatch(/^Firefox 1\.1\./);
+		expect(session.browser).toHaveLength(64);
+	});
+
 	it('omits stored tokens that do not have a session id from session listings', async () => {
 		const loginResponse = await harness.agent
 			.post('/api/auth/v1/login')

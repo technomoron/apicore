@@ -751,7 +751,8 @@
 						"in": "query",
 						"required": false,
 						"schema": {
-							"type": "string"
+							"type": "string",
+							"maxLength": 64
 						}
 					},
 					{
@@ -759,7 +760,8 @@
 						"in": "query",
 						"required": false,
 						"schema": {
-							"type": "string"
+							"type": "string",
+							"maxLength": 64
 						}
 					},
 					{
@@ -767,7 +769,8 @@
 						"in": "query",
 						"required": false,
 						"schema": {
-							"type": "string"
+							"type": "string",
+							"maxLength": 128
 						}
 					},
 					{
@@ -775,7 +778,8 @@
 						"in": "query",
 						"required": false,
 						"schema": {
-							"type": "string"
+							"type": "string",
+							"maxLength": 64
 						}
 					},
 					{
@@ -783,7 +787,8 @@
 						"in": "query",
 						"required": false,
 						"schema": {
-							"type": "string"
+							"type": "string",
+							"maxLength": 64
 						}
 					},
 					{
@@ -793,7 +798,8 @@
 						"deprecated": true,
 						"description": "Ignored. The server records the request address.",
 						"schema": {
-							"type": "string"
+							"type": "string",
+							"maxLength": 45
 						}
 					},
 					{
@@ -801,7 +807,8 @@
 						"in": "query",
 						"required": false,
 						"schema": {
-							"type": "string"
+							"type": "string",
+							"maxLength": 64
 						}
 					},
 					{
@@ -3084,33 +3091,40 @@
 					},
 					"domain": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"fingerprint": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"label": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 128
 					},
 					"browser": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"device": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"ip": {
 						"type": "string",
 						"nullable": true,
 						"deprecated": true,
-						"description": "Ignored. The server records the request address."
+						"description": "Ignored. The server records the request address.",
+						"maxLength": 45
 					},
 					"os": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"keepSession": {
 						"description": "Boolean or TTL controlling refresh cookie persistence.",
@@ -3128,15 +3142,18 @@
 					},
 					"domain": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"fingerprint": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"label": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 128
 					},
 					"keepSession": {
 						"nullable": true
@@ -3175,33 +3192,40 @@
 					},
 					"domain": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"fingerprint": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"label": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 128
 					},
 					"browser": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"device": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"ip": {
 						"type": "string",
 						"nullable": true,
 						"deprecated": true,
-						"description": "Ignored. The server records the request address."
+						"description": "Ignored. The server records the request address.",
+						"maxLength": 45
 					},
 					"os": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"clientId": {
 						"type": "string",
@@ -3337,33 +3361,40 @@
 					},
 					"domain": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"fingerprint": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"label": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 128
 					},
 					"browser": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"device": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"ip": {
 						"type": "string",
 						"nullable": true,
 						"deprecated": true,
-						"description": "Ignored. The server records the request address."
+						"description": "Ignored. The server records the request address.",
+						"maxLength": 45
 					},
 					"os": {
 						"type": "string",
-						"nullable": true
+						"nullable": true,
+						"maxLength": 64
 					},
 					"keepSession": {
 						"nullable": true

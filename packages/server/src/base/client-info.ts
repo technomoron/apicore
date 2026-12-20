@@ -1,5 +1,7 @@
 import { isIPv6 } from 'node:net';
 
+import { clipTokenMetadata, TOKEN_METADATA_MAX_LENGTH as MAX } from '../token/limits.js';
+
 interface ClientInfoRequest {
 	headers: Record<string, string | string[] | undefined>;
 	ips?: string[];
@@ -230,7 +232,12 @@ function parseClientAgent(userAgentHeader: string | string[] | undefined): Clien
 	const os = detectOs(ua);
 	const browser = detectBrowser(ua);
 	const device = detectDevice(ua, os);
-	return { ua, browser, os, device };
+	return {
+		ua,
+		browser: clipTokenMetadata(browser, MAX.browser),
+		os: clipTokenMetadata(os, MAX.os),
+		device: clipTokenMetadata(device, MAX.device)
+	};
 }
 
 function isLoopbackAddress(ip: string): boolean {

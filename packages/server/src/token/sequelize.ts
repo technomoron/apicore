@@ -19,6 +19,7 @@ import {
 } from '../sequelize-utils.js';
 
 import { assertTokenLookupField, hasTokenDeleteField, TokenStore } from './base.js';
+import { clipTokenMetadata, TOKEN_METADATA_MAX_LENGTH as MAX } from './limits.js';
 
 import type { Token } from './types.js';
 
@@ -67,14 +68,18 @@ const STRING_UPDATE_FIELDS: Array<
 		keyof Pick<Token, 'label' | 'domain' | 'fingerprint' | 'browser' | 'device' | 'ip' | 'os' | 'loginType'>
 	>
 > = [
-	{ tokenKey: 'label', modelKey: 'label', convert: (value) => value ?? '' },
-	{ tokenKey: 'domain', modelKey: 'domain', convert: (value) => value ?? '' },
-	{ tokenKey: 'fingerprint', modelKey: 'fingerprint', convert: (value) => value ?? '' },
-	{ tokenKey: 'browser', modelKey: 'browser', convert: (value) => value ?? '' },
-	{ tokenKey: 'device', modelKey: 'device', convert: (value) => value ?? '' },
-	{ tokenKey: 'ip', modelKey: 'ip', convert: (value) => value ?? '' },
-	{ tokenKey: 'os', modelKey: 'os', convert: (value) => value ?? '' },
-	{ tokenKey: 'loginType', modelKey: 'login_type', convert: (value) => value ?? '' }
+	{ tokenKey: 'label', modelKey: 'label', convert: (value) => clipTokenMetadata(value ?? '', MAX.label) },
+	{ tokenKey: 'domain', modelKey: 'domain', convert: (value) => clipTokenMetadata(value ?? '', MAX.domain) },
+	{
+		tokenKey: 'fingerprint',
+		modelKey: 'fingerprint',
+		convert: (value) => clipTokenMetadata(value ?? '', MAX.fingerprint)
+	},
+	{ tokenKey: 'browser', modelKey: 'browser', convert: (value) => clipTokenMetadata(value ?? '', MAX.browser) },
+	{ tokenKey: 'device', modelKey: 'device', convert: (value) => clipTokenMetadata(value ?? '', MAX.device) },
+	{ tokenKey: 'ip', modelKey: 'ip', convert: (value) => clipTokenMetadata(value ?? '', MAX.ip) },
+	{ tokenKey: 'os', modelKey: 'os', convert: (value) => clipTokenMetadata(value ?? '', MAX.os) },
+	{ tokenKey: 'loginType', modelKey: 'login_type', convert: (value) => clipTokenMetadata(value ?? '', MAX.loginType) }
 ];
 
 const TOKEN_QUERY_FIELDS: Array<
@@ -89,9 +94,19 @@ const TOKEN_QUERY_FIELDS: Array<
 	{ tokenKey: 'sessionId', modelKey: 'session_id', accept: Boolean },
 	{ tokenKey: 'accessToken', modelKey: 'access', accept: Boolean },
 	{ tokenKey: 'clientId', modelKey: 'client_id', accept: Boolean },
-	{ tokenKey: 'domain', modelKey: 'domain', accept: (value) => value !== undefined && value !== null },
-	{ tokenKey: 'fingerprint', modelKey: 'fingerprint', accept: (value) => value !== undefined && value !== null },
-	{ tokenKey: 'label', modelKey: 'label', accept: Boolean }
+	{
+		tokenKey: 'domain',
+		modelKey: 'domain',
+		accept: (value) => value !== undefined && value !== null,
+		convert: (value) => clipTokenMetadata(value, MAX.domain)
+	},
+	{
+		tokenKey: 'fingerprint',
+		modelKey: 'fingerprint',
+		accept: (value) => value !== undefined && value !== null,
+		convert: (value) => clipTokenMetadata(value, MAX.fingerprint)
+	},
+	{ tokenKey: 'label', modelKey: 'label', accept: Boolean, convert: (value) => clipTokenMetadata(value, MAX.label) }
 ];
 
 export type TokenAttributes = InferAttributes<TokenModel>;
@@ -145,42 +160,42 @@ function initTokenModel(sequelize: Sequelize, options: { tablePrefix?: string } 
 				defaultValue: null
 			},
 			domain: {
-				type: DataTypes.STRING(64),
+				type: DataTypes.STRING(MAX.domain),
 				allowNull: false,
 				defaultValue: ''
 			},
 			fingerprint: {
-				type: DataTypes.STRING(64),
+				type: DataTypes.STRING(MAX.fingerprint),
 				allowNull: false,
 				defaultValue: ''
 			},
 			label: {
-				type: DataTypes.STRING(128),
+				type: DataTypes.STRING(MAX.label),
 				allowNull: false,
 				defaultValue: ''
 			},
 			browser: {
-				type: DataTypes.STRING(64),
+				type: DataTypes.STRING(MAX.browser),
 				allowNull: false,
 				defaultValue: ''
 			},
 			device: {
-				type: DataTypes.STRING(64),
+				type: DataTypes.STRING(MAX.device),
 				allowNull: false,
 				defaultValue: ''
 			},
 			ip: {
-				type: DataTypes.STRING(45),
+				type: DataTypes.STRING(MAX.ip),
 				allowNull: false,
 				defaultValue: ''
 			},
 			os: {
-				type: DataTypes.STRING(64),
+				type: DataTypes.STRING(MAX.os),
 				allowNull: false,
 				defaultValue: ''
 			},
 			login_type: {
-				type: DataTypes.STRING(64),
+				type: DataTypes.STRING(MAX.loginType),
 				allowNull: false,
 				defaultValue: ''
 			},
@@ -243,14 +258,14 @@ export class SequelizeTokenStore extends TokenStore {
 		const normalized = this.normalizeToken(record);
 		const resolvedUserId = this.normalizeUserId(normalized.userId);
 		const resolvedRealUserId = this.resolveRealUserId(normalized.ruid);
-		const domain = normalized.domain;
-		const fingerprint = normalized.fingerprint;
-		const browser = normalized.browser;
-		const device = normalized.device;
-		const ip = normalized.ip;
-		const os = normalized.os;
-		const label = normalized.label;
-		const loginType = normalized.loginType ?? '';
+		const domain = clipTokenMetadata(normalized.domain, MAX.domain);
+		const fingerprint = clipTokenMetadata(normalized.fingerprint, MAX.fingerprint);
+		const browser = clipTokenMetadata(normalized.browser, MAX.browser);
+		const device = clipTokenMetadata(normalized.device, MAX.device);
+		const ip = clipTokenMetadata(normalized.ip, MAX.ip);
+		const os = clipTokenMetadata(normalized.os, MAX.os);
+		const label = clipTokenMetadata(normalized.label, MAX.label);
+		const loginType = clipTokenMetadata(normalized.loginType ?? '', MAX.loginType);
 		const refreshTtlSeconds =
 			typeof normalized.refreshTtlSeconds === 'number' && normalized.refreshTtlSeconds > 0
 				? Math.floor(normalized.refreshTtlSeconds)

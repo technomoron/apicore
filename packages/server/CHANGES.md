@@ -3,6 +3,7 @@
 Unreleased
 ----------
 
+- Limit session metadata to the token column widths. Login, refresh, passkey and impersonation requests reject longer values with 400, and the Sequelize token store clips values the server derives, such as User-Agent details and OAuth scope labels.
 - Answer 401 instead of 500 when SimpleWebAuthn rejects a passkey response, and log the error.
 - Record session and passkey IPs from the request. An `ip` field in login, passkey and impersonation requests is ignored.
 - Let new clients use OAuth password login when the attempt counters reach capacity, instead of refusing everyone.
