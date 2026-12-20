@@ -157,10 +157,10 @@ export class PasskeyService {
 
 		try {
 			if (record.action === 'register') {
-				return this.verifyRegistration(params, record);
+				return await this.verifyRegistration(params, record);
 			}
 			if (record.action === 'authenticate') {
-				return this.verifyAuthentication(params, record);
+				return await this.verifyAuthentication(params, record);
 			}
 		} catch (error) {
 			this.logger.error?.('Passkey verification failed', error);

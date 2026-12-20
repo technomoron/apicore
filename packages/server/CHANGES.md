@@ -3,6 +3,7 @@
 Unreleased
 ----------
 
+- Answer 401 instead of 500 when SimpleWebAuthn rejects a passkey response, and log the error.
 - Record session and passkey IPs from the request. An `ip` field in login, passkey and impersonation requests is ignored.
 - Let new clients use OAuth password login when the attempt counters reach capacity, instead of refusing everyone.
 - Count an IPv6 /64 as one client in IP rate-limit policies and AuthModule rate limits.

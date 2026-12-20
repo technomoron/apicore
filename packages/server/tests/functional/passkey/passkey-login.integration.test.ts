@@ -624,6 +624,38 @@ describe('Passkey login via API endpoints', () => {
 		expect(logger.error).toHaveBeenCalled();
 	});
 
+	it('answers 401 and logs when SimpleWebAuthn rejects a malformed response', async () => {
+		const logger = { error: vi.fn(), warn: vi.fn() };
+		const harness = await createHarness(logger);
+		await registerPasskeyViaApi(harness);
+
+		const authChallenge = await harness.agent
+			.post('/api/auth/v1/passkeys/challenge')
+			.send({ action: 'authenticate', login: harness.user.login });
+		expect(authChallenge.status).toBe(200);
+		const data = authChallenge.body.data as Record<string, unknown>;
+
+		verifyAuthenticationResponse.mockRejectedValueOnce(new Error('Missing credential ID'));
+
+		const verifyRes = await harness.agent.post('/api/auth/v1/passkeys/verify').send({
+			expectedChallenge: data.challenge,
+			response: {
+				id: passkeyCredentialId,
+				rawId: passkeyCredentialId,
+				type: 'public-key',
+				response: {
+					authenticatorData: 'auth-data',
+					clientDataJSON: 'client-data',
+					signature: 'signature'
+				}
+			},
+			login: harness.user.login
+		});
+
+		expect(verifyRes.status).toBe(401);
+		expect(logger.error).toHaveBeenCalledWith('Passkey verification failed', expect.any(Error));
+	});
+
 	it('can register and authenticate through a fake browser passkey client', async () => {
 		const harness = await createHarness();
 		const client = new FakePasskeyClient({
