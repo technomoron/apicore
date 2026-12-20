@@ -153,6 +153,14 @@ describe('API quotas', () => {
 		expect(second.statusCode).toBe(allowed ? 200 : 429);
 	});
 
+	it('counts addresses in one IPv6 /64 as one client for IP policies', async () => {
+		const server = createQuotaServer();
+		const send = (remoteAddress: string) => server.fastify.inject({ url: '/api/quota/ip', remoteAddress });
+		expect((await send('2001:db8::1')).statusCode).toBe(200);
+		expect((await send('2001:db8::65')).statusCode).toBe(429);
+		expect((await send('2001:db8:0:1::1')).statusCode).toBe(200);
+	});
+
 	it('exposes an independent audit sink without automatic auth events', async () => {
 		const sink = vi.fn();
 		const server = createQuotaServer({ securityEventSink: sink });

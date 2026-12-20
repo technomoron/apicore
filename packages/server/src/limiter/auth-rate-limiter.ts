@@ -1,4 +1,5 @@
 import { ApiError, type ApiRequest } from '../apicore-server.js';
+import { clientGroup } from '../base/client-info.js';
 
 import { FixedWindowRateLimiter } from './fixed-window.js';
 
@@ -30,7 +31,8 @@ export function createAuthRateLimitHook(
 			return;
 		}
 
-		const clientIp = ctx.apiReq.getClientIp() ?? 'unknown';
+		const ip = ctx.apiReq.getClientIp();
+		const clientIp = ip ? clientGroup(ip) : 'unknown';
 
 		const key = `${ctx.endpoint}:${clientIp}`;
 		const decision = instance.check(key, max, windowSec * 1000);

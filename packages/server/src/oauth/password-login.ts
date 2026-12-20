@@ -1,7 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { isIPv6 } from 'node:net';
 
-import { ensureClientInfo } from '../base/client-info.js';
+import { clientGroup, ensureClientInfo } from '../base/client-info.js';
 
 import type { ApiServer } from '../apicore-server.js';
 import type { OAuthAuthorizationContext } from './authorization-server.js';
@@ -48,28 +47,6 @@ const escape = (value: string) =>
 const nonce = () => randomBytes(32).toString('base64url');
 const equal = (left: string, right: string) =>
 	Buffer.byteLength(left) === Buffer.byteLength(right) && timingSafeEqual(Buffer.from(left), Buffer.from(right));
-
-// Count an IPv6 /64 as one client, because one host can usually choose any address inside it.
-function clientGroup(address: string): string {
-	const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
-	if (mapped) return mapped[1];
-	const plain = address.split('%')[0];
-	if (!isIPv6(plain)) return address;
-	const [head, tail] = plain.toLowerCase().split('::');
-	const words = (part?: string) => (part ? part.split(':') : []);
-	// An embedded IPv4 address fills the last two 16-bit groups.
-	const size = (parts: string[]) => parts.reduce((total, part) => total + (part.includes('.') ? 2 : 1), 0);
-	const start = words(head);
-	const end = words(tail);
-	const groups =
-		tail === undefined ? start : [...start, ...Array<string>(8 - size(start) - size(end)).fill('0'), ...end];
-	return (
-		groups
-			.slice(0, 4)
-			.map((group) => parseInt(group, 16).toString(16))
-			.join(':') + '::/64'
-	);
-}
 
 /** Optional password/second-factor login and explicit OAuth consent form. */
 export class OAuthPasswordLogin {

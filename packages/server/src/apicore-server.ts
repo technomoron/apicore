@@ -30,7 +30,7 @@ import { nullAuthModule } from './auth-api/module.js';
 import { nullAuthAdapter } from './auth-api/storage.js';
 import { normalizeTokenIdentityQuery, type TokenIdentityQuery } from './auth-api/token-query.js';
 import { buildAuthCookieOptions, refreshLifetimeSeconds } from './auth-cookie-options.js';
-import { ensureClientInfo, type ClientInfo } from './base/client-info.js';
+import { clientGroup, ensureClientInfo, type ClientInfo } from './base/client-info.js';
 import { redactDebugValue as redactSensitiveDebugValue } from './base/debug.js';
 import { createErrorId, logError } from './base/error-log.js';
 import { asHttpStatus, guessExceptionText, isApiErrorLike, type ApiErrorLike } from './base/error-utils.js';
@@ -2724,7 +2724,8 @@ export class ApiServer {
 			return;
 		}
 		const policy = this.rateLimiter.getPolicy(policyName);
-		const identity = policy.identity === 'ip' ? apiReq.getClientIp() : apiReq.getRealUid();
+		const clientIp = policy.identity === 'ip' ? apiReq.getClientIp() : undefined;
+		const identity = policy.identity === 'ip' ? clientIp && clientGroup(clientIp) : apiReq.getRealUid();
 		if (identity === null || identity === undefined || String(identity).trim() === '') {
 			throw new ApiError({ code: 401, message: 'Rate limit identity is unavailable' });
 		}

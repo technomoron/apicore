@@ -126,6 +126,15 @@ describe('createAuthRateLimitHook', () => {
 		}
 	});
 
+	it('counts addresses in one IPv6 /64 as one client', () => {
+		const hook = createAuthRateLimitHook({ login: { max: 1, windowSec: 60 } });
+
+		hook({ apiReq: apiReqWithIp('2001:db8::1'), endpoint: 'login' });
+
+		expect(() => hook({ apiReq: apiReqWithIp('2001:db8::65'), endpoint: 'login' })).toThrow(ApiError);
+		expect(() => hook({ apiReq: apiReqWithIp('2001:db8:0:1::1'), endpoint: 'login' })).not.toThrow();
+	});
+
 	it('limits each endpoint separately', () => {
 		const hook = createAuthRateLimitHook({
 			login: { max: 1, windowSec: 60 },

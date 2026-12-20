@@ -1,3 +1,5 @@
+import { isIPv6 } from 'node:net';
+
 interface ClientInfoRequest {
 	headers: Record<string, string | string[] | undefined>;
 	ips?: string[];
@@ -369,4 +371,26 @@ export function ensureClientInfo(apiReq: ApiRequestWithClientInfo, trustProxy?: 
 		apiReq.clientInfo = buildClientInfo(apiReq.req, trustProxy);
 	}
 	return apiReq.clientInfo;
+}
+
+// Count an IPv6 /64 as one client, because one host can usually choose any address inside it.
+export function clientGroup(address: string): string {
+	const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+	if (mapped) return mapped[1];
+	const plain = address.split('%')[0];
+	if (!isIPv6(plain)) return address;
+	const [head, tail] = plain.toLowerCase().split('::');
+	const words = (part?: string) => (part ? part.split(':') : []);
+	// An embedded IPv4 address fills the last two 16-bit groups.
+	const size = (parts: string[]) => parts.reduce((total, part) => total + (part.includes('.') ? 2 : 1), 0);
+	const start = words(head);
+	const end = words(tail);
+	const groups =
+		tail === undefined ? start : [...start, ...Array<string>(8 - size(start) - size(end)).fill('0'), ...end];
+	return (
+		groups
+			.slice(0, 4)
+			.map((group) => parseInt(group, 16).toString(16))
+			.join(':') + '::/64'
+	);
 }
