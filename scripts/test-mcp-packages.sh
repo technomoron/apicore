@@ -17,7 +17,7 @@ node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {ApiServer, ApiModule} from '@technomoron/apicore-server';
-for (const name of ['@technomoron/apicore-mcp', '@modelcontextprotocol/sdk/server/mcp.js']) {
+for (const name of ['@technomoron/apicore-mcp', '@modelcontextprotocol/server']) {
   assert.throws(() => import.meta.resolve(name), {code:'ERR_MODULE_NOT_FOUND'});
 }
 class Example extends ApiModule {
@@ -36,13 +36,15 @@ try {
   assert.equal((await result.json()).data.uid,'sample');
 } finally {await api.fastify.close();}
 JS
-npm install --ignore-scripts --no-audit --no-fund "$mcp" @modelcontextprotocol/sdk@1.32.1 zod@4.6.7
+# The tests use the 2.x client for modern calls and the 1.x SDK client for legacy sessions.
+npm install --ignore-scripts --no-audit --no-fund "$mcp" @modelcontextprotocol/server@2.6.0 \
+  @modelcontextprotocol/client@2.6.0 @modelcontextprotocol/sdk@1.32.1 zod@4.6.7
 cp "$root/packages/mcp/tests/"*.mjs .
 node --test *.mjs
 cat > consumer.mts <<'TS'
 import { ApiServer } from '@technomoron/apicore-server';
 import { attachMcp } from '@technomoron/apicore-mcp';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 attachMcp(new ApiServer({authApi:false}), { endpoint:'/tools',auth:'local',
   createServer: () => new McpServer({name:'sample',version:'1'}) });
 TS
@@ -78,7 +80,7 @@ for (const name of ['@technomoron/apicore-mcp','@technomoron/apicore-server']) {
   assert.ok(entry.includes('.tgz'),entry);
   assert.ok(fs.existsSync(path.resolve(path.dirname(entry),'../../',pkg.types)));
 }
-for (const name of ['@technomoron/apicore-server','@modelcontextprotocol/sdk/server/mcp.js']) {
+for (const name of ['@technomoron/apicore-server','@modelcontextprotocol/server']) {
   assert.equal(fromMcp.resolve(name),require.resolve(name));
 }
 JS
