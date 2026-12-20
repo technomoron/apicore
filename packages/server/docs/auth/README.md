@@ -40,6 +40,8 @@ server.start();
 
 With the default namespace and core base path, these routes start with `/api/auth`. Strict routes require an active stored session for JWT authentication even when `validateTokens` is false.
 
+Impersonation sessions cannot authorize OAuth clients or use the OAuth refresh grant, and impersonation requests ignore `clientId`. A refresh token issued to one OAuth client cannot authorize another.
+
 ## Admin routes
 
 Routes with `auth: { type: 'yes', req: 'admin' }` require the access token claim `role: 'admin'`. This includes `POST /api/v1/uploads/purge` with the default API base path. Built-in login, refresh, passkey and OAuth flows do not assign roles. API keys also lack this claim, so these identities receive HTTP 403 by default.

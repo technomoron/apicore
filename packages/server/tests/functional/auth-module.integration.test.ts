@@ -803,6 +803,72 @@ describe('AuthModule integration', () => {
 		await store.close();
 	});
 
+	it('keeps impersonation sessions and tokens of other clients out of the legacy OAuth endpoints', async () => {
+		const store = new MemAuthStore();
+		await store.initialise();
+		await store.userStore.createUser(userInput);
+		await store.userStore.createUser(targetUserInput);
+		for (const clientId of ['client-x', 'client-y']) {
+			await store.oauthStore.createClient({ clientId, redirectUris: ['https://example.com/callback'] });
+		}
+
+		const server = new ApiServer(serverConfig).authStorage(store);
+		const authModule = new AuthModule({
+			defaultDomain: serverConfig.cookieDomain,
+			canImpersonate: () => true
+		});
+		server.authModule(authModule);
+		server.api(authModule);
+
+		const verifier = 'a-public-client-verifier-that-is-long-enough-for-pkce';
+		const pkce = {
+			redirectUri: 'https://example.com/callback',
+			codeChallenge: createHash('sha256').update(verifier).digest('base64url'),
+			codeChallengeMethod: 'S256'
+		};
+		const login = await request(server.app)
+			.post('/api/auth/v1/login')
+			.send({ login: userInput.login, password: userInput.password });
+		const impersonation = await request(server.app)
+			.post('/api/auth/v1/impersonations')
+			.set('authorization', `Bearer ${login.body.data.accessToken as string}`)
+			.send({ login: targetUserInput.login, clientId: 'client-x' });
+		expect(impersonation.status).toBe(200);
+		const impersonationRefresh = impersonation.body.data.refreshToken as string;
+
+		// An impersonation session cannot become an ordinary session for the target.
+		const authorize = await request(server.app)
+			.post('/api/auth/v1/oauth2/authorize')
+			.send({ clientId: 'client-x', ...pkce, refreshToken: impersonationRefresh });
+		expect(authorize.status).toBe(403);
+		const grant = await request(server.app)
+			.post('/api/auth/v1/oauth2/token')
+			.send({ grant_type: 'refresh_token', client_id: 'client-x', refresh_token: impersonationRefresh });
+		expect(grant.status).toBe(400);
+
+		// A refresh token issued to client X cannot authorize client Y.
+		const code = await request(server.app)
+			.post('/api/auth/v1/oauth2/authorize')
+			.send({ clientId: 'client-x', ...pkce, login: userInput.login, password: userInput.password });
+		const exchange = await request(server.app)
+			.post('/api/auth/v1/oauth2/token')
+			.send({
+				grant_type: 'authorization_code',
+				code: code.body.data.code as string,
+				redirect_uri: pkce.redirectUri,
+				client_id: 'client-x',
+				code_verifier: verifier
+			});
+		expect(exchange.status).toBe(200);
+		const otherClient = await request(server.app)
+			.post('/api/auth/v1/oauth2/authorize')
+			.send({ clientId: 'client-y', ...pkce, refreshToken: exchange.body.data.refresh_token as string });
+		expect(otherClient.status).toBe(400);
+		expect(otherClient.body.message).toBe('Refresh token issued to another client');
+
+		await store.close();
+	});
+
 	it('uses query parameters for impersonation-end metadata on DELETE /impersonations', async () => {
 		const store = new MemAuthStore();
 		await store.initialise();

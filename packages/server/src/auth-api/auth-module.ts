@@ -111,7 +111,6 @@ interface ImpersonationMetadataBody extends Record<string, unknown> {
 	device?: unknown;
 	ip?: unknown;
 	os?: unknown;
-	clientId?: unknown;
 	scope?: unknown;
 	loginType?: unknown;
 }
@@ -700,7 +699,6 @@ export default class AuthModule<UserEntity, PublicUser>
 		const sessionPrefs = this.resolveSessionPreferences(body.keepSession);
 		return {
 			...this.metadataFromBody(body),
-			clientId: toStringOrNull(body.clientId) ?? undefined,
 			scope: toScopeArray(body.scope),
 			loginType: toStringOrNull(body.loginType) ?? undefined,
 			...sessionPrefs
@@ -1431,7 +1429,7 @@ export default class AuthModule<UserEntity, PublicUser>
 
 		const resolvedScope = this.resolveScope(client, scope);
 
-		const user = await this.resolveUserForOAuth(apiReq, body);
+		const user = await this.resolveUserForOAuth(apiReq, body, clientId);
 
 		const codeRecord = await this.storage.createAuthCode({
 			clientId,
@@ -1614,6 +1612,12 @@ export default class AuthModule<UserEntity, PublicUser>
 				message: 'Refresh token issued to another client'
 			});
 		}
+		if (stored.ruid ?? claims.ruid) {
+			throw new ApiError({
+				code: 400,
+				message: 'Impersonation sessions cannot use the OAuth token endpoint'
+			});
+		}
 
 		// Delete the token immediately after verification to narrow the TOCTOU window.
 		const deleted = await this.server.deleteToken({ refreshToken });
@@ -1766,7 +1770,12 @@ export default class AuthModule<UserEntity, PublicUser>
 		}
 	}
 
-	private async resolveUserForOAuth(apiReq: ApiRequest, body: OAuthAuthorizeBody): Promise<UserEntity> {
+	// Resolve the user from a refresh token or credentials; impersonation and other clients' tokens are refused.
+	private async resolveUserForOAuth(
+		apiReq: ApiRequest,
+		body: OAuthAuthorizeBody,
+		clientId: string
+	): Promise<UserEntity> {
 		const refreshToken = this.extractRefreshToken(apiReq, body as Record<string, unknown>);
 		if (refreshToken) {
 			const verify = this.server.jwtVerify<TokenClaims>(refreshToken, this.server.config.refreshSecret);
@@ -1778,6 +1787,18 @@ export default class AuthModule<UserEntity, PublicUser>
 			}
 			const stored = await this.server.getToken({ refreshToken });
 			if (stored) {
+				if (stored.ruid ?? verify.data.ruid) {
+					throw new ApiError({
+						code: 403,
+						message: 'Impersonation sessions cannot authorize OAuth clients'
+					});
+				}
+				if (stored.clientId && stored.clientId !== clientId) {
+					throw new ApiError({
+						code: 400,
+						message: 'Refresh token issued to another client'
+					});
+				}
 				return this.getUserOrThrow(stored.userId ?? verify.data.uid, 'User not found for authorization');
 			}
 		}
