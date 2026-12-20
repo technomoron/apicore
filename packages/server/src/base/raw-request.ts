@@ -32,10 +32,6 @@ export async function rawRequest(input: string | URL, options: RawRequestOptions
 	let body = prepareBody(options.body, headers);
 	if (options.signer) {
 		body = await options.signer.apply(url, method, body, headers);
-		if (options.signer.in === 'parameter' && method !== 'GET' && method !== 'DELETE') {
-			if (!headers.has('content-type') && typeof body === 'string')
-				headers.set('content-type', 'application/json');
-		}
 	}
 	const { signer: _signer, ...init } = options;
 	void _signer;

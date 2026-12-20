@@ -1101,6 +1101,45 @@ test('parameter signing supports a POST without an application body', async () =
 	expect(body).toEqual({});
 });
 
+test.each([
+	['a JSON string', '{"a":"1"}', 'application/json'],
+	['a form string', 'a=1&a=2', 'application/x-www-form-urlencoded']
+])('parameter signing declares the content type for %s before signing', async (_label, body, contentType) => {
+	const options = { secret: 'shared', in: 'parameter' } as const;
+	const headers = new Headers();
+	const signed = await new HmacSigner(options).apply('https://example.test/items', { method: 'POST', body }, headers);
+	expect(headers.get('content-type')).toBe(contentType);
+	const parsed =
+		typeof signed.body === 'string'
+			? (JSON.parse(signed.body) as Record<string, unknown>)
+			: {
+					...Object.fromEntries(signed.body as URLSearchParams),
+					a: (signed.body as URLSearchParams).getAll('a')
+				};
+	await new ServerHmacSigner(options).verify({
+		method: 'POST',
+		url: '/items',
+		headers: Object.fromEntries(headers),
+		body: parsed
+	});
+});
+
+test('the same canonical parameters verify independently of Content-Type', async () => {
+	const options = { secret: 'shared' };
+	const headers = new Headers();
+	const body = '{"a":"1"}';
+	await new HmacSigner(options).apply('https://example.test/items', { method: 'POST', body }, headers);
+	const request = (contentType: string, parsed: unknown) =>
+		new ServerHmacSigner(options).verify({
+			method: 'POST',
+			url: '/items',
+			headers: { ...Object.fromEntries(headers), 'content-type': contentType },
+			body: parsed
+		});
+	await expect(request('text/plain;charset=UTF-8', body)).resolves.toBeUndefined();
+	await expect(request('application/json', { a: '1' })).resolves.toBeUndefined();
+});
+
 test('URL-encoded fields retain form encoding after parsing', async () => {
 	const options = { secret: 'shared' };
 	const headers = new Headers({ 'content-type': 'application/x-www-form-urlencoded' });

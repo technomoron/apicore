@@ -47,11 +47,31 @@ export function canonicalSections(url: URL, body: unknown, excludedNames: Readon
 	};
 }
 
-// Sign the body that will remain after the receiver removes any credential fields.
-export function signingBody(body: BodyInit | null | undefined, headers: Headers, addFields: boolean) {
-	const type = headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-	if (type === 'application/x-www-form-urlencoded' && (typeof body === 'string' || (addFields && body == null))) {
-		return new URLSearchParams(body ?? '');
+const FORM_TYPE = 'application/x-www-form-urlencoded';
+const JSON_TYPE = 'application/json';
+
+// Report whether a string body can carry JSON credential fields.
+function parsesAsJson(text: string): boolean {
+	try {
+		JSON.parse(text);
+		return true;
+	} catch {
+		return false;
 	}
-	return addFields && !body ? '{}' : body;
+}
+
+// Prepare the body for credential fields. Content-Type controls decoding only.
+export function signingBody(body: BodyInit | null | undefined, headers: Headers, addFields: boolean) {
+	let type = headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+	if (addFields && !type && (body == null || typeof body === 'string')) {
+		// Credential fields need a body type the receiver decodes.
+		type = typeof body === 'string' && body !== '' && !parsesAsJson(body) ? FORM_TYPE : JSON_TYPE;
+		headers.set('content-type', type);
+	}
+	if (type === FORM_TYPE && (typeof body === 'string' || (addFields && body == null))) {
+		body = new URLSearchParams(body ?? '');
+	} else if (addFields && !body) {
+		body = '{}';
+	}
+	return body;
 }

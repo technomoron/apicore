@@ -105,7 +105,6 @@ export async function applyRequestSigning(
 		url.searchParams.set(signatureName, signature);
 	} else {
 		body = addParameter(addParameter(body, timestampName, timestamp), signatureName, signature);
-		if (!headers.has('content-type') && typeof body === 'string') headers.set('content-type', 'application/json');
 	}
 	return { input: url.toString(), body };
 }
