@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import {
 	CreationOptional,
 	DataTypes,
@@ -6,7 +8,8 @@ import {
 	type InferAttributes,
 	type InferCreationAttributes,
 	type ModelStatic,
-	type Sequelize
+	type Sequelize,
+	type WhereOptions
 } from 'sequelize';
 
 import { normalizeStringUserId } from '../auth-api/user-id.js';
@@ -35,6 +38,8 @@ class TokenModel
 	declare last_seen_at: CreationOptional<Date>;
 	declare access: string;
 	declare refresh: string;
+	declare access_hash: CreationOptional<string | null>;
+	declare refresh_hash: CreationOptional<string | null>;
 	declare session_id: CreationOptional<string | null>;
 	declare domain: CreationOptional<string>;
 	declare fingerprint: CreationOptional<string>;
@@ -83,16 +88,9 @@ const STRING_UPDATE_FIELDS: Array<
 ];
 
 const TOKEN_QUERY_FIELDS: Array<
-	QueryField<
-		keyof Pick<
-			Token,
-			'refreshToken' | 'sessionId' | 'accessToken' | 'clientId' | 'domain' | 'fingerprint' | 'label'
-		>
-	>
+	QueryField<keyof Pick<Token, 'sessionId' | 'clientId' | 'domain' | 'fingerprint' | 'label'>>
 > = [
-	{ tokenKey: 'refreshToken', modelKey: 'refresh', accept: Boolean },
 	{ tokenKey: 'sessionId', modelKey: 'session_id', accept: Boolean },
-	{ tokenKey: 'accessToken', modelKey: 'access', accept: Boolean },
 	{ tokenKey: 'clientId', modelKey: 'client_id', accept: Boolean },
 	{
 		tokenKey: 'domain',
@@ -108,6 +106,15 @@ const TOKEN_QUERY_FIELDS: Array<
 	},
 	{ tokenKey: 'label', modelKey: 'label', accept: Boolean, convert: (value) => clipTokenMetadata(value, MAX.label) }
 ];
+
+// Digest columns let token lookups use an index instead of comparing unbounded TEXT values.
+const TOKEN_DIGEST_COLUMNS = { access: 'access_hash', refresh: 'refresh_hash' } as const;
+const BACKFILL_BATCH_SIZE = 500;
+
+// Hash a token value for its indexed digest column.
+function tokenDigest(value: string): string {
+	return createHash('sha256').update(value).digest('hex');
+}
 
 export type TokenAttributes = InferAttributes<TokenModel>;
 export type TokenCreationAttributes = InferCreationAttributes<TokenModel>;
@@ -153,6 +160,16 @@ function initTokenModel(sequelize: Sequelize, options: { tablePrefix?: string } 
 			refresh: {
 				type: DataTypes.TEXT,
 				allowNull: false
+			},
+			access_hash: {
+				type: DataTypes.STRING(64),
+				allowNull: true,
+				defaultValue: null
+			},
+			refresh_hash: {
+				type: DataTypes.STRING(64),
+				allowNull: true,
+				defaultValue: null
 			},
 			session_id: {
 				type: DataTypes.STRING(64),
@@ -223,7 +240,13 @@ function initTokenModel(sequelize: Sequelize, options: { tablePrefix?: string } 
 		{
 			...tableOptions(sequelize, 'jwttokens', options.tablePrefix, {
 				modelName: applyTablePrefix(options.tablePrefix, TokenModel.name),
-				timestamps: false
+				timestamps: false,
+				indexes: [
+					{ fields: ['user_id'] },
+					{ fields: ['session_id'] },
+					{ fields: ['access_hash'] },
+					{ fields: ['refresh_hash'] }
+				]
 			})
 		}
 	);
@@ -238,8 +261,9 @@ export interface SequelizeTokenStoreOptions {
 
 export class SequelizeTokenStore extends TokenStore {
 	public readonly Tokens: ModelStatic<TokenModel>;
-	private sessionIdColumnReady = false;
-	private sessionIdColumnReadyPromise?: Promise<void>;
+	private schemaReady = false;
+	private schemaReadyPromise?: Promise<void>;
+	private digests = false;
 
 	constructor(options: SequelizeTokenStoreOptions) {
 		super();
@@ -254,7 +278,7 @@ export class SequelizeTokenStore extends TokenStore {
 	}
 
 	public override async save(record: Token): Promise<void> {
-		await this.ensureSessionIdColumn();
+		await this.ensureSchema();
 		const normalized = this.normalizeToken(record);
 		const resolvedUserId = this.normalizeUserId(normalized.userId);
 		const resolvedRealUserId = this.resolveRealUserId(normalized.ruid);
@@ -296,12 +320,12 @@ export class SequelizeTokenStore extends TokenStore {
 			await this.Tokens.destroy({ where: removalWhere, transaction });
 			// Remove stale token collisions before insert. Only include non-empty token values
 			// to prevent matching unrelated rows.
-			const collisionConditions: Record<string, string>[] = [];
+			const collisionConditions: WhereOptions[] = [];
 			if (normalized.accessToken) {
-				collisionConditions.push({ access: normalized.accessToken });
+				collisionConditions.push(this.tokenValueWhere('access', normalized.accessToken));
 			}
 			if (normalized.refreshToken) {
-				collisionConditions.push({ refresh: normalized.refreshToken });
+				collisionConditions.push(this.tokenValueWhere('refresh', normalized.refreshToken));
 			}
 			if (normalized.sessionId) {
 				collisionConditions.push({ session_id: normalized.sessionId });
@@ -319,6 +343,8 @@ export class SequelizeTokenStore extends TokenStore {
 					real_user_id: resolvedRealUserId,
 					access: normalized.accessToken ?? '',
 					refresh: normalized.refreshToken,
+					...this.digestValues('access', normalized.accessToken ?? ''),
+					...this.digestValues('refresh', normalized.refreshToken),
 					session_id: normalized.sessionId,
 					expires: normalized.expires,
 					issued_at: issuedAt,
@@ -341,40 +367,85 @@ export class SequelizeTokenStore extends TokenStore {
 		});
 	}
 
-	private async ensureSessionIdColumn(): Promise<void> {
-		if (this.sessionIdColumnReady) {
+	// Add columns that tables created by older versions lack, once per store.
+	private async ensureSchema(): Promise<void> {
+		if (this.schemaReady) {
 			return;
 		}
-		this.sessionIdColumnReadyPromise ??= this.ensureSessionIdColumnOnce();
-		await this.sessionIdColumnReadyPromise;
+		this.schemaReadyPromise ??= this.ensureSchemaOnce().catch((error: unknown) => {
+			this.schemaReadyPromise = undefined;
+			throw error;
+		});
+		await this.schemaReadyPromise;
+		this.schemaReady = true;
 	}
 
-	private async ensureSessionIdColumnOnce(): Promise<void> {
-		if (!this.Tokens.rawAttributes.session_id) {
-			this.sessionIdColumnReady = true;
-			return;
-		}
+	// Nullable columns are cheap to add; indexes and the digest backfill are left to the application's migration.
+	private async ensureSchemaOnce(): Promise<void> {
 		const sequelize = this.Tokens.sequelize;
 		if (!sequelize) {
-			this.sessionIdColumnReady = true;
 			return;
 		}
+		const queryInterface = sequelize.getQueryInterface();
 		const tableName = this.Tokens.getTableName();
-		const columns = await sequelize.getQueryInterface().describeTable(tableName);
-		if (columns.session_id) {
-			this.sessionIdColumnReady = true;
-			return;
+		const columns = await queryInterface.describeTable(tableName);
+		for (const column of ['session_id', ...Object.values(TOKEN_DIGEST_COLUMNS)]) {
+			if (this.Tokens.rawAttributes[column] && !columns[column]) {
+				await queryInterface.addColumn(tableName, column, {
+					type: DataTypes.STRING(64),
+					allowNull: true,
+					defaultValue: null
+				});
+			}
 		}
-		await sequelize.getQueryInterface().addColumn(tableName, 'session_id', {
-			type: DataTypes.STRING(64),
-			allowNull: true,
-			defaultValue: null
-		});
-		this.sessionIdColumnReady = true;
+		this.digests = Object.values(TOKEN_DIGEST_COLUMNS).every((column) => this.Tokens.rawAttributes[column]);
+	}
+
+	/** Fill the digest columns of rows written before they existed. Returns the number of rows updated. */
+	public async backfillDigests(): Promise<number> {
+		await this.ensureSchema();
+		if (!this.digests) {
+			throw new Error('Token model has no access_hash and refresh_hash columns to backfill');
+		}
+		let updated = 0;
+		for (;;) {
+			const rows = await this.Tokens.findAll({
+				attributes: ['token_id', 'access', 'refresh'],
+				where: { [Op.or]: [{ access_hash: null }, { refresh_hash: null }] },
+				limit: BACKFILL_BATCH_SIZE
+			});
+			for (const row of rows) {
+				await this.Tokens.update(
+					{ access_hash: tokenDigest(row.access), refresh_hash: tokenDigest(row.refresh) },
+					{ where: { token_id: row.token_id } }
+				);
+			}
+			updated += rows.length;
+			if (rows.length < BACKFILL_BATCH_SIZE) {
+				return updated;
+			}
+		}
+	}
+
+	// Match a token value by its indexed digest, or by raw value on rows an older version wrote.
+	private tokenValueWhere(column: 'access' | 'refresh', value: string): WhereOptions {
+		if (!this.digests) {
+			return { [column]: value };
+		}
+		const digestColumn = TOKEN_DIGEST_COLUMNS[column];
+		return {
+			[Op.or]: [{ [digestColumn]: tokenDigest(value) }, { [digestColumn]: null, [column]: value }]
+		};
+	}
+
+	// Digest column values to store next to a token value.
+	private digestValues(column: 'access' | 'refresh', value: string): Record<string, string> {
+		return this.digests ? { [TOKEN_DIGEST_COLUMNS[column]]: tokenDigest(value) } : {};
 	}
 
 	public override async get(query: Partial<Token>, opts?: { includeExpired?: boolean }): Promise<Token | null> {
 		assertTokenLookupField(query);
+		await this.ensureSchema();
 		const model = await this.Tokens.findOne({ where: this.tokenWhere(query, opts) });
 		return model ? this.toTokenRecord(model) : null;
 	}
@@ -383,11 +454,13 @@ export class SequelizeTokenStore extends TokenStore {
 		if (!hasTokenDeleteField(query)) {
 			return 0;
 		}
+		await this.ensureSchema();
 
 		return this.Tokens.destroy({ where: this.tokenWhere(query, { includeExpired: true }) });
 	}
 
 	public override async update(params: Partial<Token> & { refreshToken: string }): Promise<boolean> {
+		await this.ensureSchema();
 		const updates = this.tokenUpdates(params);
 		if (Object.keys(updates).length === 0) {
 			return false;
@@ -413,6 +486,7 @@ export class SequelizeTokenStore extends TokenStore {
 			includeExpired?: boolean;
 		} = {}
 	): Promise<Token[]> {
+		await this.ensureSchema();
 		const where: Record<string, unknown> = {
 			user_id: this.normalizeUserId(userId)
 		};
@@ -437,17 +511,20 @@ export class SequelizeTokenStore extends TokenStore {
 		return normalizeStringUserId(identifier);
 	}
 
-	private tokenUpdateWhere(params: Partial<Token> & { refreshToken: string }): Record<string, unknown> {
-		const where: Record<string, unknown> = { refresh: params.refreshToken };
+	private tokenUpdateWhere(params: Partial<Token> & { refreshToken: string }): WhereOptions {
+		const where: WhereOptions[] = [this.tokenValueWhere('refresh', params.refreshToken)];
 		if (params.clientId) {
-			where.client_id = params.clientId;
+			where.push({ client_id: params.clientId });
 		}
-		return where;
+		return { [Op.and]: where };
 	}
 
 	private tokenUpdates(params: Partial<Token>): TokenModelUpdates {
 		const updates: TokenModelUpdates = {};
 		this.assignPresent(updates, 'access', params.accessToken);
+		if (params.accessToken && this.digests) {
+			updates.access_hash = tokenDigest(params.accessToken);
+		}
 		this.assignPresent(updates, 'session_id', params.sessionId);
 		this.assignPresent(updates, 'expires', params.expires);
 		this.assignPresent(updates, 'issued_at', params.issuedAt);
@@ -494,7 +571,7 @@ export class SequelizeTokenStore extends TokenStore {
 		return typeof value === 'number' && value > 0 ? Math.floor(value) : null;
 	}
 
-	private tokenWhere(query: Partial<Token>, opts?: { includeExpired?: boolean }): Record<string, unknown> {
+	private tokenWhere(query: Partial<Token>, opts?: { includeExpired?: boolean }): WhereOptions {
 		const where: Record<string, unknown> = {};
 		for (const field of TOKEN_QUERY_FIELDS) {
 			this.assignQueryField(where, query, field);
@@ -505,7 +582,14 @@ export class SequelizeTokenStore extends TokenStore {
 		if (!(opts?.includeExpired ?? false)) {
 			where.expires = { [Op.gt]: new Date() };
 		}
-		return where;
+		const tokenConditions: WhereOptions[] = [];
+		if (query.refreshToken) {
+			tokenConditions.push(this.tokenValueWhere('refresh', query.refreshToken));
+		}
+		if (query.accessToken) {
+			tokenConditions.push(this.tokenValueWhere('access', query.accessToken));
+		}
+		return tokenConditions.length > 0 ? { ...where, [Op.and]: tokenConditions } : where;
 	}
 
 	private assignQueryField<K extends keyof Token>(

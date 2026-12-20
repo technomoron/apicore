@@ -140,6 +140,8 @@ The application owns database migrations and synchronization.
 
 `SequelizeTokenStore` stores complete access and refresh tokens in `TEXT` columns. When upgrading an existing database, change the `access` and `refresh` columns from `VARCHAR(768)` to `TEXT` and drop the old `jwt_access_unique` and `jwt_refresh_unique` indexes (or their prefixed equivalents).
 
+Tokens are looked up by SHA-256 digests in the indexed `access_hash` and `refresh_hash` columns. `sync()` creates these columns and the indexes on `user_id`, `session_id`, `access_hash` and `refresh_hash` for new tables. For an existing table, the store adds the two nullable digest columns on first use. Your migration should create the four indexes and then call `await tokenStore.backfillDigests()` once. Until then, rows without digests are still found by token value, but without an index.
+
 ## More documentation
 
 Full documentation lives in [`docs/`](docs/README.md), which indexes the module API, every
