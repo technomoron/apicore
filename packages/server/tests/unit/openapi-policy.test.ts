@@ -92,10 +92,7 @@ describe('shipped OpenAPI policy', () => {
 		const ping = schemas.ApiPingRes as { required: string[] };
 
 		expect(logout.properties).toHaveProperty('refreshToken');
-		expect(oauthRequest.properties.grant_type.enum).toEqual([
-			'authorization_code',
-			'refresh_token'
-		]);
+		expect(oauthRequest.properties.grant_type.enum).toEqual(['authorization_code', 'refresh_token']);
 		expect(oauthRequest.properties).toHaveProperty('scope');
 		expect(oauthAuthorize.properties).toHaveProperty('refreshToken');
 		expect(oauthResponse.required).toEqual([

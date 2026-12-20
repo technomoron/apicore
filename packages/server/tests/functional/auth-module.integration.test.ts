@@ -1285,13 +1285,15 @@ describe('AuthModule route availability', () => {
 		});
 
 		expect(authorization.status).toBe(200);
-		const exchange = await request(server.app).post('/api/auth/v1/oauth2/token').send({
-			grant_type: 'authorization_code',
-			code: authorization.body.data.code as string,
-			redirect_uri: 'https://example.com/callback',
-			client_id: 'pkce-client',
-			code_verifier: verifier
-		});
+		const exchange = await request(server.app)
+			.post('/api/auth/v1/oauth2/token')
+			.send({
+				grant_type: 'authorization_code',
+				code: authorization.body.data.code as string,
+				redirect_uri: 'https://example.com/callback',
+				client_id: 'pkce-client',
+				code_verifier: verifier
+			});
 
 		expect(exchange.status).toBe(200);
 		expect(exchange.body.data.access_token).toEqual(expect.any(String));
@@ -1321,28 +1323,32 @@ describe('AuthModule route availability', () => {
 		server.authModule(authModule);
 		server.api(authModule);
 
-		const response = await request(server.app).post('/api/auth/v1/oauth2/authorize').send({
-			clientId: 'limited-client',
-			redirectUri: 'https://example.com/callback',
-			scope: 'read write',
-			codeChallenge: createHash('sha256').update('verifier').digest('base64url'),
-			codeChallengeMethod: 'S256',
-			login: userInput.login,
-			password: userInput.password
-		});
+		const response = await request(server.app)
+			.post('/api/auth/v1/oauth2/authorize')
+			.send({
+				clientId: 'limited-client',
+				redirectUri: 'https://example.com/callback',
+				scope: 'read write',
+				codeChallenge: createHash('sha256').update('verifier').digest('base64url'),
+				codeChallengeMethod: 'S256',
+				login: userInput.login,
+				password: userInput.password
+			});
 
 		expect(response.status).toBe(400);
 		expect(response.body.message).toBe('Requested scope is not permitted for this client');
 
-		const noAllowlistResponse = await request(server.app).post('/api/auth/v1/oauth2/authorize').send({
-			clientId: 'no-scope-client',
-			redirectUri: 'https://example.com/callback',
-			scope: 'write',
-			codeChallenge: createHash('sha256').update('verifier').digest('base64url'),
-			codeChallengeMethod: 'S256',
-			login: userInput.login,
-			password: userInput.password
-		});
+		const noAllowlistResponse = await request(server.app)
+			.post('/api/auth/v1/oauth2/authorize')
+			.send({
+				clientId: 'no-scope-client',
+				redirectUri: 'https://example.com/callback',
+				scope: 'write',
+				codeChallenge: createHash('sha256').update('verifier').digest('base64url'),
+				codeChallengeMethod: 'S256',
+				login: userInput.login,
+				password: userInput.password
+			});
 
 		expect(noAllowlistResponse.status).toBe(400);
 		expect(noAllowlistResponse.body.message).toBe('Requested scope is not permitted for this client');
@@ -1365,13 +1371,15 @@ describe('AuthModule route availability', () => {
 		server.authModule(authModule);
 		server.api(authModule);
 
-		const response = await request(server.app).post('/api/auth/v1/oauth2/authorize').send({
-			clientId: 'refresh-auth-client',
-			redirectUri: 'https://example.com/callback',
-			codeChallenge: createHash('sha256').update('verifier').digest('base64url'),
-			codeChallengeMethod: 'S256',
-			refreshToken: 'invalid-refresh-token'
-		});
+		const response = await request(server.app)
+			.post('/api/auth/v1/oauth2/authorize')
+			.send({
+				clientId: 'refresh-auth-client',
+				redirectUri: 'https://example.com/callback',
+				codeChallenge: createHash('sha256').update('verifier').digest('base64url'),
+				codeChallengeMethod: 'S256',
+				refreshToken: 'invalid-refresh-token'
+			});
 
 		expect(response.status).toBe(401);
 		expect(response.body.message).toBe('Invalid or expired refresh token');

@@ -72,7 +72,9 @@ describe('shared-secret request signing', () => {
 	it('distinguishes JSON from form fields and preserves nested credential names', () => {
 		const excluded = new Set(['sig']);
 		const body = { sig: 'omit', data: { sig: 'keep', a: [null, {}, []] } };
-		expect(canonicalRequestParameters('/', body, excluded).body).toBe('json:{"data":{"a":[null,{},[]],"sig":"keep"}}');
+		expect(canonicalRequestParameters('/', body, excluded).body).toBe(
+			'json:{"data":{"a":[null,{},[]],"sig":"keep"}}'
+		);
 		expect(canonicalRequestParameters('/', new URLSearchParams('a=3&sig=omit&a=1'), excluded).body).toBe('a=3&a=1');
 		expect(canonicalRequestParameters('/', '{"a":"1"}').body).toBe('json:{"a":"1"}');
 		expect(canonicalRequestParameters('/', 'a=1').body).toBe('a=1');

@@ -6,9 +6,9 @@ The base area contains `ApiServer`, `ApiModule`, request handling, validation, a
 
 These core routes are always mounted under `apiBasePath`:
 
-| Method and path | Authentication | Purpose |
-| --- | --- | --- |
-| `GET /v1/ping` | None | Version, uptime, and server start metadata |
+| Method and path          | Authentication      | Purpose                                              |
+| ------------------------ | ------------------- | ---------------------------------------------------- |
+| `GET /v1/ping`           | None                | Version, uptime, and server start metadata           |
 | `POST /v1/uploads/purge` | Strict, admin class | Remove expired MIME files and incomplete TUS uploads |
 
 Swagger is optional and defaults to `<apiBasePath>/swagger` when `swaggerEnabled` is true.
@@ -44,13 +44,13 @@ Object schemas for bodies, query strings, and path parameters default to `additi
 
 ## Authentication modes
 
-| Type | Behavior |
-| --- | --- |
-| `none` | No authentication |
-| `maybe` | Anonymous or authenticated |
-| `yes` | Valid access JWT, cookie, or enabled API key |
+| Type     | Behavior                                           |
+| -------- | -------------------------------------------------- |
+| `none`   | No authentication                                  |
+| `maybe`  | Anonymous or authenticated                         |
+| `yes`    | Valid access JWT, cookie, or enabled API key       |
 | `strict` | Authenticated and backed by a current stored token |
-| `apikey` | API key only |
+| `apikey` | API key only                                       |
 
 `req` selects the authorization class. The base server allows `any` and requires `tokenData.role === 'admin'` for `admin`. Applications can override `authorize()` to use their own roles and permissions.
 

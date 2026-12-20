@@ -29,12 +29,12 @@ Use `SequelizePasskeyStore` or `SqlAuthStore` for persistent credentials and cha
 
 ## Routes
 
-| Method and path | Authentication | Purpose |
-| --- | --- | --- |
-| `POST /v1/passkeys/challenge` | Conditional | Create registration or authentication options |
-| `POST /v1/passkeys/verify` | Conditional | Verify a registration or authentication response |
-| `GET /v1/passkeys` | Strict | List the caller’s registered credentials |
-| `DELETE /v1/passkeys/:credentialId` | Strict | Delete one owned credential |
+| Method and path                     | Authentication | Purpose                                          |
+| ----------------------------------- | -------------- | ------------------------------------------------ |
+| `POST /v1/passkeys/challenge`       | Conditional    | Create registration or authentication options    |
+| `POST /v1/passkeys/verify`          | Conditional    | Verify a registration or authentication response |
+| `GET /v1/passkeys`                  | Strict         | List the caller’s registered credentials         |
+| `DELETE /v1/passkeys/:credentialId` | Strict         | Delete one owned credential                      |
 
 Authentication challenges can be public and may omit a login for discoverable credentials. Registration challenges and registration verification require the same authenticated, non-impersonating user as the target account.
 

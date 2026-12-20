@@ -86,17 +86,17 @@ Auth, passkey, OAuth, and TUS routes are mounted only when their module and requ
 
 ## Important configuration
 
-| Option | Default | Purpose |
-| --- | --- | --- |
-| `apiBasePath` | `/api` | Prefix for core and `ApiModule` routes |
-| `origins` | `[]` | Browser origins allowed by CORS; empty means same-origin only |
-| `corsAllowAll` | `false` | Reflect any origin. Opt-in, and implied by `devMode` |
-| `cookieSecure` | `'auto'` | `Secure` on auth cookies; `'auto'` needs `trustProxy` behind a proxy |
-| `accessSecret` / `refreshSecret` | empty | JWT secrets required by `AuthModule` |
-| `trustProxy` | `false` | Whether forwarded IP/protocol headers are trusted |
-| `cookieHttpOnly` | `true` | Prevent browser JavaScript from reading auth cookies |
-| `staticDirs` | unset | Map URL prefixes to directories served as static files |
-| `signer` | unset | Default `RequestSigner` for routes mounted through `api()` |
+| Option                           | Default  | Purpose                                                              |
+| -------------------------------- | -------- | -------------------------------------------------------------------- |
+| `apiBasePath`                    | `/api`   | Prefix for core and `ApiModule` routes                               |
+| `origins`                        | `[]`     | Browser origins allowed by CORS; empty means same-origin only        |
+| `corsAllowAll`                   | `false`  | Reflect any origin. Opt-in, and implied by `devMode`                 |
+| `cookieSecure`                   | `'auto'` | `Secure` on auth cookies; `'auto'` needs `trustProxy` behind a proxy |
+| `accessSecret` / `refreshSecret` | empty    | JWT secrets required by `AuthModule`                                 |
+| `trustProxy`                     | `false`  | Whether forwarded IP/protocol headers are trusted                    |
+| `cookieHttpOnly`                 | `true`   | Prevent browser JavaScript from reading auth cookies                 |
+| `staticDirs`                     | unset    | Map URL prefixes to directories served as static files               |
+| `signer`                         | unset    | Default `RequestSigner` for routes mounted through `api()`           |
 
 ## Signed requests and outbound HTTP
 

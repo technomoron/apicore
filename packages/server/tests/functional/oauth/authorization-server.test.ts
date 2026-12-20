@@ -103,7 +103,18 @@ async function harness(overrides: Partial<OAuthAuthorizationServerOptions> = {},
 		expect(response.statusCode).toBe(200);
 		return response.json() as { access_token: string; refresh_token: string; scope: string };
 	};
-	return { server, store, provider, authorize, authorizationUrl, authorizeCode, exchange, grant, legacyExchange, tokens };
+	return {
+		server,
+		store,
+		provider,
+		authorize,
+		authorizationUrl,
+		authorizeCode,
+		exchange,
+		grant,
+		legacyExchange,
+		tokens
+	};
 }
 
 describe('standard OAuth authorization server', () => {
@@ -149,9 +160,24 @@ describe('standard OAuth authorization server', () => {
 
 	it('issues independent service grants and reapplies policy before issuance', async () => {
 		let permitted = true;
-		const { store, exchange, provider } = await harness({ serviceAccounts: { service: '1' }, validateGrant: () => permitted });
-		await store.oauthStore.createClient({ clientId: 'service', clientSecret: 'service-secret', redirectUris: [], scope: ['read'] });
-		const grant = () => exchange({ grant_type: 'client_credentials', client_id: 'service', client_secret: 'service-secret', scope: 'read', resource });
+		const { store, exchange, provider } = await harness({
+			serviceAccounts: { service: '1' },
+			validateGrant: () => permitted
+		});
+		await store.oauthStore.createClient({
+			clientId: 'service',
+			clientSecret: 'service-secret',
+			redirectUris: [],
+			scope: ['read']
+		});
+		const grant = () =>
+			exchange({
+				grant_type: 'client_credentials',
+				client_id: 'service',
+				client_secret: 'service-secret',
+				scope: 'read',
+				resource
+			});
 		const first = await grant();
 		const second = await grant();
 		expect(first.statusCode).toBe(200);

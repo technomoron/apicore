@@ -147,7 +147,9 @@ export class SequelizeUserStore<
 			return this.toUserRecord(model);
 		} catch (error) {
 			if (error instanceof UniqueConstraintError) {
-				throw new Error(`User with login ${rest.login} or email ${rest.email} already exists`, { cause: error });
+				throw new Error(`User with login ${rest.login} or email ${rest.email} already exists`, {
+					cause: error
+				});
 			}
 			throw error;
 		}

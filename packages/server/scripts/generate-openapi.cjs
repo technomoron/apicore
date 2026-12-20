@@ -8,11 +8,7 @@ const packageJson = JSON.parse(readFileSync(path.join(packageRoot, 'package.json
 const outputPath = path.join(packageRoot, 'docs', 'swagger', 'openapi.json');
 const document = JSON.parse(readFileSync(outputPath, 'utf8'));
 
-const bearerSecurity = [
-	{ accessTokenBearer: [] },
-	{ accessTokenCookie: [] },
-	{ apiKeyBearer: [] }
-];
+const bearerSecurity = [{ accessTokenBearer: [] }, { accessTokenCookie: [] }, { apiKeyBearer: [] }];
 
 const nullEnvelopeSchema = {
 	allOf: [
@@ -388,7 +384,10 @@ document.paths['/oauth/token'] = {
 						type: 'object',
 						required: ['grant_type'],
 						properties: {
-							grant_type: { type: 'string', enum: ['authorization_code', 'refresh_token', 'client_credentials'] },
+							grant_type: {
+								type: 'string',
+								enum: ['authorization_code', 'refresh_token', 'client_credentials']
+							},
 							client_id: { type: 'string' },
 							client_secret: { type: 'string' },
 							code: { type: 'string' },

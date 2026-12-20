@@ -10,10 +10,10 @@ The JSON and standard OAuth endpoints can share a store. Custom adapters must pr
 
 The following routes mount when the required storage methods are available:
 
-| Method and path | Authentication | Purpose |
-| --- | --- | --- |
-| `POST /v1/oauth2/authorize` | Optional | Validate a client request and issue an authorization code |
-| `POST /v1/oauth2/token` | None | Exchange an authorization code or refresh token |
+| Method and path             | Authentication | Purpose                                                   |
+| --------------------------- | -------------- | --------------------------------------------------------- |
+| `POST /v1/oauth2/authorize` | Optional       | Validate a client request and issue an authorization code |
+| `POST /v1/oauth2/token`     | None           | Exchange an authorization code or refresh token           |
 
 The token endpoint supports `authorization_code` and `refresh_token` grants. Confidential clients must authenticate, redirect URIs must match the client record, and public clients must use PKCE. Use `S256`; plain PKCE is disabled unless `allowInsecurePkcePlain` is explicitly enabled.
 
@@ -23,17 +23,16 @@ The authorize route accepts user credentials, a configured refresh cookie, or a 
 
 If an `ApiServer` subclass implements `initiateOAuth()` and `completeOAuth()`, these routes are also mounted:
 
-| Method and path | Authentication | Purpose |
-| --- | --- | --- |
-| `POST /v1/oauth2/:provider/start` | None | Begin an application-defined provider flow |
-| `POST /v1/oauth2/:provider/callback` | None | Complete the provider flow |
+| Method and path                      | Authentication | Purpose                                    |
+| ------------------------------------ | -------------- | ------------------------------------------ |
+| `POST /v1/oauth2/:provider/start`    | None           | Begin an application-defined provider flow |
+| `POST /v1/oauth2/:provider/callback` | None           | Complete the provider flow                 |
 
 The application owns provider discovery, state validation, token exchange, account linking, and the decision to issue ApiCore tokens.
 
 ## Client records
 
 An OAuth client contains a stable `clientId`, allowed redirect URIs, optional allowed scopes, and optional confidential-client credentials. Requested scopes must all appear in the client record. A missing or empty scope list permits no requested scopes; when a client has allowed scopes and the request omits `scope`, all of its allowed scopes are used. Do not return stored client secrets from administration or diagnostic APIs.
-
 
 ## Standard OAuth authorization server
 

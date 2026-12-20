@@ -1097,7 +1097,12 @@ test('parameter signing supports a POST without an application body', async () =
 	const headers = new Headers();
 	const signed = await new HmacSigner(options).apply('https://example.test/items', { method: 'POST' }, headers);
 	const body = JSON.parse(String(signed.body));
-	await new ServerHmacSigner(options).verify({ method: 'POST', url: '/items', headers: Object.fromEntries(headers), body });
+	await new ServerHmacSigner(options).verify({
+		method: 'POST',
+		url: '/items',
+		headers: Object.fromEntries(headers),
+		body
+	});
 	expect(body).toEqual({});
 });
 

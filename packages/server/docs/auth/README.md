@@ -5,11 +5,7 @@
 ## Setup
 
 ```ts
-import {
-	ApiServer,
-	AuthModule,
-	MemAuthStore
-} from '@technomoron/apicore-server';
+import { ApiServer, AuthModule, MemAuthStore } from '@technomoron/apicore-server';
 
 const store = new MemAuthStore();
 await store.initialise();
@@ -31,16 +27,16 @@ server.start();
 
 ## Core routes
 
-| Method and path | Authentication | Purpose |
-| --- | --- | --- |
-| `POST /v1/login` | None | Verify credentials and issue tokens |
-| `POST /v1/refresh` | None, refresh credential required | Rotate a refresh token |
-| `POST /v1/logout` | Optional | Revoke the current refresh token |
-| `GET /v1/me` | Strict | Return effective user and optional real impersonating user |
-| `GET /v1/me/sessions` | Strict | List safe session metadata |
-| `DELETE /v1/me/sessions/:sessionId` | Strict | Revoke one owned session |
-| `POST /v1/impersonations` | Strict | Start an allowed impersonation |
-| `DELETE /v1/impersonations` | Strict | End impersonation and return to the real user |
+| Method and path                     | Authentication                    | Purpose                                                    |
+| ----------------------------------- | --------------------------------- | ---------------------------------------------------------- |
+| `POST /v1/login`                    | None                              | Verify credentials and issue tokens                        |
+| `POST /v1/refresh`                  | None, refresh credential required | Rotate a refresh token                                     |
+| `POST /v1/logout`                   | Optional                          | Revoke the current refresh token                           |
+| `GET /v1/me`                        | Strict                            | Return effective user and optional real impersonating user |
+| `GET /v1/me/sessions`               | Strict                            | List safe session metadata                                 |
+| `DELETE /v1/me/sessions/:sessionId` | Strict                            | Revoke one owned session                                   |
+| `POST /v1/impersonations`           | Strict                            | Start an allowed impersonation                             |
+| `DELETE /v1/impersonations`         | Strict                            | End impersonation and return to the real user              |
 
 With the default namespace and core base path, these routes start with `/api/auth`. Strict routes require an active stored session for JWT authentication even when `validateTokens` is false.
 

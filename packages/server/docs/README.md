@@ -3,17 +3,17 @@
 Start here. This page documents the module API that every built-in and custom module shares; the
 per-module pages cover their own routes and storage contracts.
 
-| Page | Contents |
-| --- | --- |
-| [Configuration](configuration.md) | Every `ApiServerConf` option, cookie and proxy behaviour, startup warnings |
-| [Architecture](architecture.md) | Package structure, design decisions, store backends |
-| [Base server](base/README.md) | Core routes, custom modules, authentication modes |
-| [Authentication](auth/README.md) | Login, sessions, impersonation, cookie security |
-| [Writing an auth module](auth/writing-an-auth-module.md) | Building your own auth provider |
-| [Passkeys](passkey/README.md) | WebAuthn registration and authentication |
-| [OAuth](oauth/README.md) | Authorization code flow, PKCE, clients |
-| [Uploads](uploads/README.md) | MIME multipart, resumable TUS, cleanup |
-| [OpenAPI](swagger/openapi.json) | Generated specification |
+| Page                                                     | Contents                                                                   |
+| -------------------------------------------------------- | -------------------------------------------------------------------------- |
+| [Configuration](configuration.md)                        | Every `ApiServerConf` option, cookie and proxy behaviour, startup warnings |
+| [Architecture](architecture.md)                          | Package structure, design decisions, store backends                        |
+| [Base server](base/README.md)                            | Core routes, custom modules, authentication modes                          |
+| [Authentication](auth/README.md)                         | Login, sessions, impersonation, cookie security                            |
+| [Writing an auth module](auth/writing-an-auth-module.md) | Building your own auth provider                                            |
+| [Passkeys](passkey/README.md)                            | WebAuthn registration and authentication                                   |
+| [OAuth](oauth/README.md)                                 | Authorization code flow, PKCE, clients                                     |
+| [Uploads](uploads/README.md)                             | MIME multipart, resumable TUS, cleanup                                     |
+| [OpenAPI](swagger/openapi.json)                          | Generated specification                                                    |
 
 ## Module API
 
@@ -21,14 +21,14 @@ Every feature area is an `ApiModule` mounted with `server.api(...)`. Modules are
 `apiBasePath + namespace`, and built-in modules only register their routes when their required
 services are configured.
 
-| Module | Namespace | Mounted when |
-| --- | --- | --- |
-| Core (ping, upload purge) | `/v1` | Always |
-| `AuthModule` | `/auth` | Mounted explicitly, with a user store and token store |
-| Passkey routes | `/auth/v1/passkeys` | A passkey service is configured on the auth storage |
-| `OAuthAuthorizationServer` | configured public issuer path | Explicit `.register()`, with stores and a login/consent callback |
-| OAuth routes | `/auth/v1/oauth2` | An OAuth store is configured on the auth storage |
-| `TusUploadModule` | configurable, default `/api/v1/upload` | Mounted explicitly with an explicit `auth` option |
+| Module                     | Namespace                              | Mounted when                                                     |
+| -------------------------- | -------------------------------------- | ---------------------------------------------------------------- |
+| Core (ping, upload purge)  | `/v1`                                  | Always                                                           |
+| `AuthModule`               | `/auth`                                | Mounted explicitly, with a user store and token store            |
+| Passkey routes             | `/auth/v1/passkeys`                    | A passkey service is configured on the auth storage              |
+| `OAuthAuthorizationServer` | configured public issuer path          | Explicit `.register()`, with stores and a login/consent callback |
+| OAuth routes               | `/auth/v1/oauth2`                      | An OAuth store is configured on the auth storage                 |
+| `TusUploadModule`          | configurable, default `/api/v1/upload` | Mounted explicitly with an explicit `auth` option                |
 
 ### Defining a module
 
@@ -66,16 +66,16 @@ the module is attached, for modules that need direct server integration.
 
 ### Route contract
 
-| Field | Purpose |
-| --- | --- |
-| `method` | `get`, `post`, `put`, `patch`, or `delete` |
-| `path` | Appended to the module namespace |
-| `auth` | `{ type, req }` — see [authentication modes](base/README.md#authentication-modes) |
-| `handler` | Receives `ApiRequest`, resolves a tuple |
-| `schema` | Optional Fastify/Ajv schema |
-| `validator` | Optional adapter-resolved contract for non-Ajv validation |
-| `strictProps` | Set `false` to allow additional properties (default `true`) |
-| `signer` | Override the module/server request signer, or set `false` for an unsigned route |
+| Field         | Purpose                                                                           |
+| ------------- | --------------------------------------------------------------------------------- |
+| `method`      | `get`, `post`, `put`, `patch`, or `delete`                                        |
+| `path`        | Appended to the module namespace                                                  |
+| `auth`        | `{ type, req }` — see [authentication modes](base/README.md#authentication-modes) |
+| `handler`     | Receives `ApiRequest`, resolves a tuple                                           |
+| `schema`      | Optional Fastify/Ajv schema                                                       |
+| `validator`   | Optional adapter-resolved contract for non-Ajv validation                         |
+| `strictProps` | Set `false` to allow additional properties (default `true`)                       |
+| `signer`      | Override the module/server request signer, or set `false` for an unsigned route   |
 
 Handlers resolve `[status]`, `[status, data]`, or `[status, data, message]`. Every response — success or
 failure — uses the same envelope:
@@ -91,16 +91,16 @@ through `guessExceptionText` and return a 500 envelope without leaking internals
 
 Each handler receives an `ApiRequest`:
 
-| Member | Purpose |
-| --- | --- |
-| `req` / `res` | Underlying request and response adapter, for streaming or downloads |
-| `server` | The `ApiServer` instance |
-| `tokenData` | Decoded JWT claims, or `null` |
-| `authToken` | Stored token row, when strict validation resolved one |
-| `apiKey` | Resolved API key, when the request authenticated with one |
-| `authMethod` | `'bearer'`, `'cookie'`, `'param'`, `'apikey'`, or `null` |
-| `getClientIp()` / `getClientIpChain()` | Client address, resolved through `trustProxy` |
-| `getRealUid()` / `isImpersonating()` | Real actor behind an impersonating session |
+| Member                                 | Purpose                                                             |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| `req` / `res`                          | Underlying request and response adapter, for streaming or downloads |
+| `server`                               | The `ApiServer` instance                                            |
+| `tokenData`                            | Decoded JWT claims, or `null`                                       |
+| `authToken`                            | Stored token row, when strict validation resolved one               |
+| `apiKey`                               | Resolved API key, when the request authenticated with one           |
+| `authMethod`                           | `'bearer'`, `'cookie'`, `'param'`, `'apikey'`, or `null`            |
+| `getClientIp()` / `getClientIpChain()` | Client address, resolved through `trustProxy`                       |
+| `getRealUid()` / `isImpersonating()`   | Real actor behind an impersonating session                          |
 
 ### Schema validation
 
@@ -140,11 +140,7 @@ const zodAdapter: ApiRouteValidatorAdapter = {
 	}
 };
 
-new ApiServer({
-	/* ... */
-})
-	.addValidatorAdapter(zodAdapter)
-	.api(new UserModule());
+new ApiServer({/* ... */}).addValidatorAdapter(zodAdapter).api(new UserModule());
 ```
 
 Adapters must be registered before `finalize()`. Duplicate names, and contracts matching more than one
@@ -156,12 +152,7 @@ adapter, are rejected at mount time.
 custom protocols — use the Fastify instance directly:
 
 ```ts
-const server = new ApiServer({
-	/* ... */
-})
-	.authStorage(storage)
-	.api(new UserModule())
-	.finalize();
+const server = new ApiServer({/* ... */}).authStorage(storage).api(new UserModule()).finalize();
 
 server.fastify.get('/health', async () => ({ status: 'ok' }));
 server.start();
@@ -186,11 +177,11 @@ available.
 
 ## Token helpers
 
-| Helper | Returns |
-| --- | --- |
-| `jwtSign(payload, secret, expiresInSeconds, options?)` | `{ success, token?, error? }` |
-| `jwtVerify(token, secret, options?)` | `{ success, data?, expired?, error? }` |
-| `jwtDecode(token)` | `{ success, data? }` — no signature validation |
+| Helper                                                 | Returns                                        |
+| ------------------------------------------------------ | ---------------------------------------------- |
+| `jwtSign(payload, secret, expiresInSeconds, options?)` | `{ success, token?, error? }`                  |
+| `jwtVerify(token, secret, options?)`                   | `{ success, data?, expired?, error? }`         |
+| `jwtDecode(token)`                                     | `{ success, data? }` — no signature validation |
 
 Verification is restricted to HMAC algorithms (`HS256`, `HS384`, `HS512`) by default.
 

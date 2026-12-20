@@ -4,15 +4,15 @@ ApiCore supports ordinary MIME multipart requests and resumable TUS 1.0 uploads.
 
 ## Paths and limits
 
-| Setting | Default |
-| --- | --- |
-| `uploadPath` | `./uploads` |
+| Setting                | Default             |
+| ---------------------- | ------------------- |
+| `uploadPath`           | `./uploads`         |
 | MIME staging directory | `<uploadPath>/mime` |
-| TUS file directory | `<uploadPath>/tus` |
-| `uploadMax` | 30 MiB |
-| TUS chunk limit | 5 MiB |
-| Orphan expiry | 24 hours |
-| Cleanup mode | `lazy` |
+| TUS file directory     | `<uploadPath>/tus`  |
+| `uploadMax`            | 30 MiB              |
+| TUS chunk limit        | 5 MiB               |
+| Orphan expiry          | 24 hours            |
+| Cleanup mode           | `lazy`              |
 
 Set `uploadMinDiskFreeMB` or `uploadMinDiskFreePercent` to reject file-backed uploads before they consume the configured free-space reserve.
 

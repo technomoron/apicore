@@ -217,7 +217,11 @@ export class OAuthAuthorizationServer {
 			authorization_endpoint: origin + this.path + '/authorize',
 			token_endpoint: origin + this.path + '/token',
 			response_types_supported: ['code'],
-			grant_types_supported: ['authorization_code', 'refresh_token', ...(Object.keys(this.options.serviceAccounts ?? {}).length ? ['client_credentials'] : [])],
+			grant_types_supported: [
+				'authorization_code',
+				'refresh_token',
+				...(Object.keys(this.options.serviceAccounts ?? {}).length ? ['client_credentials'] : [])
+			],
 			code_challenge_methods_supported: ['S256'],
 			token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post', 'none'],
 			scopes_supported: [...this.scopes],
@@ -330,7 +334,8 @@ export class OAuthAuthorizationServer {
 			if (!decision || !['string', 'number'].includes(typeof decision.userId) || !String(decision.userId)) {
 				throw new Error('Authorization handler did not provide an authenticated user');
 			}
-			if (!(await this.server.getUserById(decision.userId))) throw new Error('Authenticated user no longer exists');
+			if (!(await this.server.getUserById(decision.userId)))
+				throw new Error('Authenticated user no longer exists');
 			const record = await this.server.createAuthCode({
 				clientId: client.clientId,
 				userId: decision.userId,
@@ -402,11 +407,23 @@ export class OAuthAuthorizationServer {
 		if (grantType === 'client_credentials') {
 			const account = this.options.serviceAccounts?.[client.clientId];
 			if (!(client.hasSecret ?? false) || account === undefined) {
-				throw new OAuthProtocolError('unauthorized_client', 'Service-account grant is not enabled for this client');
+				throw new OAuthProtocolError(
+					'unauthorized_client',
+					'Service-account grant is not enabled for this client'
+				);
 			}
-			const pair = await this.issue({ userId: String(account), clientId: client.clientId,
-				scopes: selectScopes(params, (client.scope ?? []).filter((scope) => this.scopes.includes(scope))),
-				resources: selectResources(params, this.resources) }, this.accessExpiry);
+			const pair = await this.issue(
+				{
+					userId: String(account),
+					clientId: client.clientId,
+					scopes: selectScopes(
+						params,
+						(client.scope ?? []).filter((scope) => this.scopes.includes(scope))
+					),
+					resources: selectResources(params, this.resources)
+				},
+				this.accessExpiry
+			);
 			const { refresh_token: _refresh, ...accessOnly } = pair;
 			void _refresh;
 			return accessOnly;
@@ -489,7 +506,8 @@ export class OAuthAuthorizationServer {
 	private async issue(grant: Grant, refreshLifetime: number): Promise<Record<string, unknown>> {
 		if (!(await this.server.getUserById(grant.userId)))
 			throw new OAuthProtocolError('invalid_grant', 'User no longer exists');
-		if (this.options.validateGrant && !(await this.options.validateGrant(grant))) throw new OAuthProtocolError('invalid_grant', 'Grant is no longer permitted');
+		if (this.options.validateGrant && !(await this.options.validateGrant(grant)))
+			throw new OAuthProtocolError('invalid_grant', 'Grant is no longer permitted');
 		const accessLifetime = Math.min(this.accessExpiry, refreshLifetime);
 		const payload = {
 			iss: this.issuer,

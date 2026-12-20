@@ -27,9 +27,7 @@ class InheritedLookupAdapter extends BaseAuthAdapter<TestUser, TestUser> {
 		throw new Error('must not be called');
 	}
 
-	public override async verifyPasskeyResponse(
-		params: PasskeyVerificationParams
-	): Promise<PasskeyVerificationResult> {
+	public override async verifyPasskeyResponse(params: PasskeyVerificationParams): Promise<PasskeyVerificationResult> {
 		void params;
 		throw new Error('must not be called');
 	}
