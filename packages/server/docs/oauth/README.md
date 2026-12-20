@@ -98,6 +98,13 @@ factor (when configured), and consent have succeeded. Pending forms and approval
 are intentionally lost on restart. Password storage and enrollment remain the
 application's responsibility. The login helper mounts `POST <issuer-path>/login`.
 
+`maxPending` (default 1000) caps pending forms across all clients. `maxPendingPerClient`
+(default 20) caps them per client address, counting an IPv6 /64 as one client. A
+client's next form replaces its own oldest one, and at capacity a new client displaces
+the oldest form. Password attempts are limited to 20 per client in five minutes. Client
+addresses follow the server's `trustProxy` setting. With `trustProxy: true`, clients can
+choose their forwarded address, so set the proxy depth instead.
+
 `verifyTotp(base32Secret, code)` implements RFC 6238 SHA-1 verification and returns
 the accepted counter, or null. Persist that counter and pass it as `after` on the
 next check to prevent replay. Enroll authenticator secrets outside source control.

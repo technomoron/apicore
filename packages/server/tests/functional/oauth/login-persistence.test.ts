@@ -42,6 +42,74 @@ describe('OAuth login and persistent sessions', () => {
 			fs.rmSync(directory, { recursive: true, force: true });
 		}
 	});
+	it('limits pending forms per client and counts an IPv6 /64 as one client', async () => {
+		const storage = new MemAuthStore({ bcryptRounds: 4, passkeys: false });
+		await storage.oauthStore.createClient({
+			clientId: 'desktop',
+			redirectUris: ['http://127.0.0.1:8123/callback'],
+			scope: ['read']
+		});
+		const api = new ApiServer({ authApi: false, trustProxy: 1 }).authStorage(storage);
+		const login = new OAuthPasswordLogin(api, {
+			issuer: 'https://auth.example/oauth',
+			maxPending: 10,
+			maxPendingPerClient: 2,
+			allow: () => true
+		}).register();
+		new OAuthAuthorizationServer(api, {
+			issuer: 'https://auth.example/oauth',
+			resources: ['https://mcp.example/mcp'],
+			scopes: ['read'],
+			accessSecret: 'access'.repeat(8),
+			refreshSecret: 'refresh'.repeat(8),
+			authorize: login.authorize
+		}).register();
+		try {
+			const url =
+				'/oauth/authorize?' +
+				new URLSearchParams({
+					client_id: 'desktop',
+					redirect_uri: 'http://127.0.0.1:8123/callback',
+					response_type: 'code',
+					resource: 'https://mcp.example/mcp',
+					scope: 'read',
+					code_challenge: createHash('sha256').update('a'.repeat(43)).digest('base64url'),
+					code_challenge_method: 'S256'
+				});
+			const start = async (ip: string, port?: number) => {
+				const headers = port ? { forwarded: `for="[${ip}]:${port}"` } : { 'x-forwarded-for': ip };
+				const form = await api.fastify.inject({ url, headers });
+				expect(form.statusCode).toBe(200);
+				return form;
+			};
+			// A wrong password returns 401 while the form is pending and 403 once it was replaced.
+			const submit = (form: Awaited<ReturnType<typeof start>>) =>
+				api.fastify.inject({
+					method: 'POST',
+					url: '/oauth/login',
+					headers: {
+						cookie: (form.headers['set-cookie'] as string).split(';')[0],
+						'content-type': 'application/x-www-form-urlencoded',
+						origin: 'https://auth.example'
+					},
+					payload: new URLSearchParams({
+						request: /name="request" value="([^"]+)"/.exec(form.body)![1],
+						csrf: /name="csrf" value="([^"]+)"/.exec(form.body)![1],
+						login: 'nobody',
+						password: 'wrong'
+					}).toString()
+				});
+			const first = await start('2001:db8::1', 51000);
+			const second = await start('2001:DB8:0:0:ffff::2', 51001);
+			const third = await start('2001:db8:0:0:1:2:3.4.5.6');
+			const neighbour = await start('2001:db8:0:1::1');
+			expect((await submit(first)).statusCode).toBe(403);
+			for (const form of [second, third, neighbour]) expect((await submit(form)).statusCode).toBe(401);
+		} finally {
+			await api.fastify.close();
+			await storage.close();
+		}
+	});
 	it('requires CSRF, password, second factor and consent before issuing an authorization code', async () => {
 		const storage = new MemAuthStore({ bcryptRounds: 4, passkeys: false });
 		await storage.userStore.createUser({ login: 'sally', email: 'sally@example.com', password: 'secret' });
@@ -82,7 +150,8 @@ describe('OAuth login and persistent sessions', () => {
 			const start = (ip: string) => api.fastify.inject({ url, headers: { 'x-forwarded-for': ip } });
 			expect((await start('192.0.2.1')).statusCode).toBe(200);
 			expect((await start('192.0.2.1')).statusCode).toBe(200);
-			expect((await start('192.0.2.1')).statusCode).toBe(429);
+			// At capacity, a client replaces its own oldest form.
+			expect((await start('192.0.2.1')).statusCode).toBe(200);
 			const form = await start('192.0.2.2');
 			expect(form.statusCode).toBe(200);
 			// Further attempts from the first address must leave the second form valid.

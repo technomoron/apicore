@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { isIPv6 } from 'node:net';
 
 import { ensureClientInfo } from '../base/client-info.js';
 
@@ -33,8 +34,10 @@ export interface OAuthPasswordLoginOptions {
 	) => Promise<boolean> | boolean;
 	/** Optional second factor. The application must persist any replay counter. */
 	verifySecondFactor?: (user: unknown, code: string) => Promise<boolean> | boolean;
-	/** Maximum pending forms. A new address can displace the oldest form at capacity. */
+	/** Maximum pending forms. A new client can displace the oldest form at capacity. */
 	maxPending?: number;
+	/** Maximum pending forms per client address or IPv6 /64. A client's next form replaces its oldest. Defaults to 20. */
+	maxPendingPerClient?: number;
 }
 
 const escape = (value: string) =>
@@ -45,6 +48,28 @@ const escape = (value: string) =>
 const nonce = () => randomBytes(32).toString('base64url');
 const equal = (left: string, right: string) =>
 	Buffer.byteLength(left) === Buffer.byteLength(right) && timingSafeEqual(Buffer.from(left), Buffer.from(right));
+
+// Count an IPv6 /64 as one client, because one host can usually choose any address inside it.
+function clientGroup(address: string): string {
+	const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+	if (mapped) return mapped[1];
+	const plain = address.split('%')[0];
+	if (!isIPv6(plain)) return address;
+	const [head, tail] = plain.toLowerCase().split('::');
+	const words = (part?: string) => (part ? part.split(':') : []);
+	// An embedded IPv4 address fills the last two 16-bit groups.
+	const size = (parts: string[]) => parts.reduce((total, part) => total + (part.includes('.') ? 2 : 1), 0);
+	const start = words(head);
+	const end = words(tail);
+	const groups =
+		tail === undefined ? start : [...start, ...Array<string>(8 - size(start) - size(end)).fill('0'), ...end];
+	return (
+		groups
+			.slice(0, 4)
+			.map((group) => parseInt(group, 16).toString(16))
+			.join(':') + '::/64'
+	);
+}
 
 /** Optional password/second-factor login and explicit OAuth consent form. */
 export class OAuthPasswordLogin {
@@ -63,23 +88,26 @@ export class OAuthPasswordLogin {
 		this.path = issuer.pathname.replace(/\/$/, '');
 		this.cookie = 'apicore_oauth_' + createHash('sha256').update(options.issuer).digest('hex').slice(0, 12);
 	}
-	// Use the same proxy policy for pending forms and password attempts.
+	// Use the same proxy policy and client grouping for pending forms and password attempts.
 	private clientAddress(request: OAuthAuthorizationContext['request']): string {
-		return ensureClientInfo({ req: request }, this.server.config.trustProxy).ip ?? request.ip;
+		return clientGroup(ensureClientInfo({ req: request }, this.server.config.trustProxy).ip ?? request.ip);
 	}
 
-	// At capacity, replace this client's oldest form before displacing another client's form.
+	// Replace this client's oldest form at its own limit or at capacity; otherwise displace another client's.
 	private reservePendingSlot(address: string): boolean {
-		if (this.pending.size < (this.options.maxPending ?? 1000)) return true;
 		let own: string | undefined;
 		let other: string | undefined;
+		let owned = 0;
 		for (const [id, form] of this.pending) {
-			if (form.address === address) own ??= id;
-			else other ??= id;
-			if (own && other) break;
+			if (form.address === address) {
+				own ??= id;
+				owned++;
+			} else other ??= id;
 		}
-		if (!other) return false;
-		return this.pending.delete(own ?? other);
+		const clientFull = owned >= (this.options.maxPendingPerClient ?? 20);
+		if (!clientFull && this.pending.size < (this.options.maxPending ?? 1000)) return true;
+		const evict = clientFull ? own : (own ?? other);
+		return evict !== undefined && this.pending.delete(evict);
 	}
 
 	private cleanup(): void {

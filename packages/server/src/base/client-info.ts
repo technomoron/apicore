@@ -31,12 +31,12 @@ function normalizeIpAddress(candidate: string): string | null {
 
 	value = value.replace(/^"+|"+$/g, '').replace(/^'+|'+$/g, '');
 
+	// Forwarded can quote an IPv6 literal with a source port, e.g. for="[2001:db8::1]:443".
+	const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(value);
+	if (bracketed) value = bracketed[1];
+
 	if (value.startsWith('::ffff:')) {
 		value = value.slice(7);
-	}
-
-	if (value.startsWith('[') && value.endsWith(']')) {
-		value = value.slice(1, -1);
 	}
 
 	const firstColon = value.indexOf(':');
